@@ -3,11 +3,11 @@
 declare(strict_types=1);
 
 use App\Facades\Operator;
-use App\Services\FakeOperator;
 use Carbon\CarbonInterval;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Support\Facades\Config;
 use Illuminate\Support\Sleep;
+use Tests\Fixtures\FakeOperator;
 
 it('returns a fake driver for the default operator', function (): void {
     Config::set('operators.default', 'default-operator');

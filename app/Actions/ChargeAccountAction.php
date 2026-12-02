@@ -19,11 +19,9 @@ final readonly class ChargeAccountAction
         return DB::transaction(function () use ($user, $amount): int {
             $this->createLedgerEntry->handle($user, LedgerType::Charge, $amount);
 
-            $user->account()->update([
-                'balance' => DB::raw("balance + {$amount}"),
-            ]);
+            $user->account()->increment('balance', $amount);
 
-            return $user->account->balance;
+            return $user->account()->value('balance');
         });
     }
 }
