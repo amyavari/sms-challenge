@@ -1,0 +1,56 @@
+services:
+  app:
+    build:
+      context: .
+      target: dev
+    ports:
+      - "8000:80"
+    volumes:
+      - .:/app
+    env_file:
+      - .env
+    environment:
+      DB_HOST: db
+    depends_on:
+      db:
+        condition: service_healthy
+      db_test:
+        condition: service_healthy
+
+  db:
+    image: timescale/timescaledb:2.32.2-pg18
+    environment:
+      POSTGRES_USER: sms
+      POSTGRES_PASSWORD: secret
+      POSTGRES_DB: sms
+    ports:
+      - "5432:5432"
+    volumes:
+      - db_data:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+
+  db_test:
+    image: timescale/timescaledb:2.32.2-pg18
+    environment:
+      POSTGRES_USER: sms
+      POSTGRES_PASSWORD: secret
+      POSTGRES_DB: sms_test
+    ports:
+      - "5433:5432"
+    volumes:
+      - db_test_data:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+
+volumes:
+  db_data:
+  db_test_data:
