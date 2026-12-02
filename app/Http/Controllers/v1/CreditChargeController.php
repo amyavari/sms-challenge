@@ -7,7 +7,6 @@ namespace App\Http\Controllers\v1;
 use App\Actions\ChargeAccountAction;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\StoreCreditChargeRequest;
-use App\Models\User;
 use Illuminate\Http\JsonResponse;
 use Symfony\Component\HttpFoundation\Response;
 
@@ -15,8 +14,7 @@ final class CreditChargeController extends Controller
 {
     public function store(StoreCreditChargeRequest $request, ChargeAccountAction $chargeAccount): JsonResponse
     {
-        $user = User::query()->find($request->header('X-User-Id'));
-        abort_if(! $user, Response::HTTP_UNAUTHORIZED);
+        $user = $this->resolveUser($request);
 
         $validated = $request->safe()->only('amount');
 
