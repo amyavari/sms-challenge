@@ -20,9 +20,6 @@ pest()->extend(TestCase::class)
     ->use(LazilyRefreshDatabase::class)
     ->in('Feature');
 
-pest()->tia()
-    ->locally();
-
 /*
 |--------------------------------------------------------------------------
 | Expectations
