@@ -1,0 +1,40 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Contracts;
+
+interface Operator
+{
+    /**
+     * Send a batch of normal SMS messages.
+     *
+     * @param  array<string, string>  $messages
+     */
+    public function sendNormal(array $messages): self;
+
+    /**
+     * Send a single express SMS.
+     */
+    public function sendExpress(string $phone, string $message): self;
+
+    /**
+     * Whether the last send was successful.
+     */
+    public function successful(): bool;
+
+    /**
+     * Error message for the last failed send.
+     */
+    public function error(): ?string;
+
+    /**
+     * Error code for the last failed send.
+     */
+    public function errorCode(): ?string;
+
+    /**
+     * Provider reference for the last successful send.
+     */
+    public function reference(): ?string;
+}
