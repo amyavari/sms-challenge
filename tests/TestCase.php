@@ -44,6 +44,6 @@ abstract class TestCase extends BaseTestCase
 
     private function fakeSleep(): void
     {
-        Sleep::fake();
+        Sleep::fake(syncWithCarbon: true);
     }
 }
