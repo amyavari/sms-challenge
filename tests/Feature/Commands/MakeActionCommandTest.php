@@ -7,7 +7,7 @@ use Illuminate\Support\Facades\File;
 
 function cleanUp(): void
 {
-    $actionPath = app_path('Actions/CreateUserAction.php');
+    $actionPath = app_path('Actions/TestAction.php');
 
     if (File::exists($actionPath)) {
         File::delete($actionPath);
@@ -22,22 +22,22 @@ it('creates a new action file', function (string $actionName): void {
 
     expect($exitCode)->toBe(0);
 
-    $expectedFilePath = app_path('Actions/CreateUserAction.php');
+    $expectedFilePath = app_path('Actions/TestAction.php');
 
     expect(File::exists($expectedFilePath))->toBeTrue();
 
     expect(File::get($expectedFilePath))
         ->toContain('declare(strict_types=1);')
         ->toContain('namespace App\Actions;')
-        ->toContain('final readonly class CreateUserAction')
+        ->toContain('final readonly class TestAction')
         ->toContain('public function handle()');
 })->with([
-    'CreateUserAction',
-    'CreateUserAction.php',
+    'TestAction',
+    'TestAction.php',
 ]);
 
-it('fils when the action already exists', function (): void {
-    $actionName = 'CreateUserAction';
+it('fials when the action already exists', function (): void {
+    $actionName = 'TestAction';
 
     Artisan::call('make:action', ['name' => $actionName]);
 
@@ -46,18 +46,18 @@ it('fils when the action already exists', function (): void {
     expect($exitCode)->toBe(1);
 });
 
-it('add suffix "Action" to action name if not provided', function (string $actionName): void {
+it('appends the "Action" suffix when the name has none', function (string $actionName): void {
     $exitCode = Artisan::call('make:action', ['name' => $actionName]);
 
     expect($exitCode)->toBe(0);
 
-    $expectedFilePath = app_path('Actions/CreateUserAction.php');
+    $expectedFilePath = app_path('Actions/TestAction.php');
 
     expect(File::exists($expectedFilePath))->toBeTrue();
 
     expect(File::get($expectedFilePath))
-        ->toContain('final readonly class CreateUserAction');
+        ->toContain('final readonly class TestAction');
 })->with([
-    'CreateUser',
-    'CreateUser.php',
+    'Test',
+    'Test.php',
 ]);
