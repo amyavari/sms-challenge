@@ -4,10 +4,10 @@ declare(strict_types=1);
 
 namespace App\Facades;
 
-use App\Services\FakeOperator;
 use App\Services\OperatorManager;
 use Illuminate\Support\Facades\Facade;
 use Override;
+use Tests\Fixtures\FakeOperator;
 
 /**
  * @method static \App\Contracts\Operator driver(?string $driver = null) Get a driver instance
