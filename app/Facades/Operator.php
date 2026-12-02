@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Facades;
 
+use App\Services\FakeOperator;
 use App\Services\OperatorManager;
 use Illuminate\Support\Facades\Facade;
 use Override;
@@ -16,6 +17,21 @@ use Override;
 final class Operator extends Facade
 {
     /**
+     * Fakes operator calls for testing purposes.
+     */
+    public static function fake(?string $operator = null): FakeOperator
+    {
+        $operatorManager = self::getFacadeRoot();
+
+        $operator ??= $operatorManager->getDefaultDriver();
+
+        $fakeOperator = self::$app->make(FakeOperator::class);
+
+        $operatorManager->extend($operator, fn () => $fakeOperator);
+
+        return $fakeOperator;
+    }
+
     /**
      * {@inheritdoc}
      */
