@@ -1,0 +1,38 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Models;
+
+use App\Enums\LedgerType;
+use Database\Factories\LedgerEntryFactory;
+use Illuminate\Database\Eloquent\Factories\HasFactory;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
+
+/**
+ * @property-read string $user_id
+ * @property-read int $amount
+ * @property-read LedgerType $type
+ */
+final class LedgerEntry extends Model
+{
+    /** @use HasFactory<LedgerEntryFactory> */
+    use HasFactory;
+
+    /**
+     * @return BelongsTo<User, $this>
+     */
+    public function user(): BelongsTo
+    {
+        return $this->belongsTo(User::class);
+    }
+
+    protected function casts(): array
+    {
+        return [
+            'amount' => 'integer',
+            'type' => LedgerType::class,
+        ];
+    }
+}
