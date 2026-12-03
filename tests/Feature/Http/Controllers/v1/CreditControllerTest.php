@@ -2,8 +2,6 @@
 
 declare(strict_types=1);
 
-use App\Models\Account;
-use App\Models\User;
 use Illuminate\Support\Facades\Config;
 
 use function Pest\Laravel\get;
@@ -12,11 +10,9 @@ it("returns user's credit", function (): void {
     Config::set('billing.currency', 'Rial');
     Config::set('billing.sms_price', 10);
 
-    $user = User::factory()->has(Account::factory(['balance' => 200]))->create();
+    $user = createUser(initialBalance: 200);
 
-    $header = ['X-User-Id' => $user->getKey()];
-
-    get(route('api.v1.credit.show'), $header)
+    get(route('api.v1.credit.show'), authHeader($user))
         ->assertOk()
         ->assertJson([
             'balance' => 200,
