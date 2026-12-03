@@ -59,6 +59,9 @@ final class SendNormalMessagesJob implements ShouldQueue
             ]);
 
             $this->updateChunkStatus($chunkId, SentStatus::Unknown);
+
+            $this->dispatchChunkStatusReport($batch, $chunkId);
+
             $this->dispatchNextChunk($batch);
 
             return;
@@ -151,6 +154,15 @@ final class SendNormalMessagesJob implements ShouldQueue
                 'status' => $status,
                 'failed_reason' => $reason,
             ]);
+    }
+
+    private function dispatchChunkStatusReport(Batch $batch, string $chunkId): void
+    {
+        $delay = config()->integer('messages.report_delay_seconds');
+
+        dispatch(new ReportNormalChunkStatusJob($chunkId, (string) $batch->getKey()))
+            ->delay(now()->addSeconds($delay))
+            ->onQueue('normal');
     }
 
     private function dispatchNextChunk(Batch $batch): void

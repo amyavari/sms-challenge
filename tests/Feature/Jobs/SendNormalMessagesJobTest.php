@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 use App\Enums\SentStatus;
 use App\Facades\Operator;
+use App\Jobs\ReportNormalChunkStatusJob;
 use App\Jobs\SendNormalMessagesJob;
 use App\Models\Batch;
 use App\Models\Message;
@@ -64,6 +65,8 @@ it('marks the chunk successful when the operator accepts it', function (): void 
         ->each->toBe(SentStatus::Queued);
     expect($untouched->pluck('sent_at'))
         ->each->toBeNull();
+
+    Queue::assertNotPushed(ReportNormalChunkStatusJob::class);
 });
 
 it('marks the chunk failed when the operator rejects it', function (): void {
@@ -91,6 +94,8 @@ it('marks the chunk failed when the operator rejects it', function (): void {
         ->each->toBe(SentStatus::Queued);
     expect($untouched->pluck('sent_at'))
         ->each->toBeNull();
+
+    Queue::assertNotPushed(ReportNormalChunkStatusJob::class);
 });
 
 it('marks the chunk unknown when the operator times out', function (): void {
@@ -128,6 +133,28 @@ it('logs warning when the operator times out', function (): void {
     Log::shouldReceive('warning')->once();
 
     callSendNormalJob($batchId);
+});
+
+it('dispatches one report job after the chunk becomes unknown', function (): void {
+    Config::set('messages.report_delay_seconds', 30);
+
+    $this->freezeTime();
+
+    $batchId = createBatchMessages();
+
+    Operator::fake()->throw();
+
+    callSendNormalJob($batchId);
+
+    $chunkId = Message::query()->whereNotNull('chunk_id')->value('chunk_id');
+
+    Queue::assertPushedOn(
+        'normal',
+        ReportNormalChunkStatusJob::class,
+        fn (ReportNormalChunkStatusJob $job): bool => $job->chunkId === $chunkId
+            && $job->batchId === $batchId
+            && $job->delay->getTimestamp() === now()->addSeconds(30)->getTimestamp(),
+    );
 });
 
 it('dispatches the next job while messages remain', function (): void {
