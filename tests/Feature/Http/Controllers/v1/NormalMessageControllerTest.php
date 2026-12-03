@@ -11,11 +11,14 @@ use Illuminate\Support\Facades\Config;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 
+use function Pest\Laravel\assertDatabaseCount;
 use function Pest\Laravel\assertDatabaseHas;
 use function Pest\Laravel\post;
 
 beforeEach(function (): void {
     Config::set('billing.sms_price', 10);
+    Config::set('messages.max_recipients', 1_000);
+    Config::set('messages.max_text_length', 70);
 });
 
 it('receives messages', function (): void {
@@ -115,6 +118,152 @@ it('stores messages in bulk', function (): void {
         ->count()->toBe(5); // 1000/200
     expect($elapsedMs)
         ->toBeLessThan(2_000);
+});
+
+it('rejects more recipients than the configured limit', function (): void {
+    Config::set('messages.max_recipients', 2);
+
+    $user = createUser(initialBalance: 100);
+
+    $data = [
+        'message' => 'Simple SMS message',
+        'recipients' => ['09121234567', '09131234568', '09141234569'],
+        'reference' => Str::random(),
+    ];
+
+    post(route('api.v1.normal.store'), $data, authHeader($user))
+        ->assertUnprocessable()
+        ->assertJsonValidationErrors('recipients');
+
+    assertDatabaseCount(Batch::class, 0);
+});
+
+it('validates the message', function (mixed $message): void {
+    $user = createUser(initialBalance: 100);
+
+    $data = [
+        'message' => $message,
+        'recipients' => ['09121234567'],
+        'reference' => Str::random(),
+    ];
+
+    post(route('api.v1.normal.store'), $data, authHeader($user))
+        ->assertUnprocessable()
+        ->assertJsonValidationErrors('message');
+})->with([
+    'missing' => ['message' => null],
+    'not a string' => ['message' => ['Simple SMS message']],
+    'too long' => ['message' => Str::repeat('a', 71)],
+]);
+
+it('accepts a message with the maximum length', function (): void {
+    $user = createUser(initialBalance: 100);
+
+    $data = [
+        'message' => Str::repeat('a', 70),
+        'recipients' => ['09121234567'],
+        'reference' => Str::random(),
+    ];
+
+    post(route('api.v1.normal.store'), $data, authHeader($user))
+        ->assertAccepted();
+});
+
+it('validates that recipients is an array', function (mixed $recipients): void {
+    $user = createUser(initialBalance: 100);
+
+    $data = [
+        'message' => 'Simple SMS message',
+        'recipients' => $recipients,
+        'reference' => Str::random(),
+    ];
+
+    post(route('api.v1.normal.store'), $data, authHeader($user))
+        ->assertUnprocessable()
+        ->assertJsonValidationErrors('recipients');
+})->with([
+    'missing' => ['recipients' => null],
+    'not an array' => ['recipients' => '09121234567'],
+    'empty' => ['recipients' => []],
+]);
+
+it('validates each recipient', function (mixed $recipient): void {
+    $user = createUser(initialBalance: 100);
+
+    $data = [
+        'message' => 'Simple SMS message',
+        'recipients' => [$recipient],
+        'reference' => Str::random(),
+    ];
+
+    post(route('api.v1.normal.store'), $data, authHeader($user))
+        ->assertUnprocessable()
+        ->assertJsonValidationErrors('recipients.0');
+})->with([
+    'missing' => ['recipient' => null],
+    'not a string' => ['recipient' => 9121234567],
+    'wrong prefix' => ['recipient' => '08121234567'],
+    'too short' => ['recipient' => '0912123456'],
+    'too long' => ['recipient' => '091212345678'],
+    'not numeric' => ['recipient' => '0912abc4567'],
+]);
+
+it('validates the reference', function (mixed $reference): void {
+    $user = createUser(initialBalance: 100);
+
+    $data = [
+        'message' => 'Simple SMS message',
+        'recipients' => ['09121234567'],
+        'reference' => $reference,
+    ];
+
+    post(route('api.v1.normal.store'), $data, authHeader($user))
+        ->assertUnprocessable()
+        ->assertJsonValidationErrors('reference');
+})->with([
+    'missing' => ['reference' => null],
+    'not a string' => ['reference' => ['reference']],
+]);
+
+it('returns the original batch for a duplicate reference of the same user', function (): void {
+    $user = createUser(initialBalance: 100);
+
+    $data = [
+        'message' => 'Simple SMS message',
+        'recipients' => ['09121234567'],
+        'reference' => Str::random(),
+    ];
+
+    post(route('api.v1.normal.store'), $data, authHeader($user))
+        ->assertAccepted();
+
+    $batch = Batch::query()->sole();
+
+    post(route('api.v1.normal.store'), $data, authHeader($user))
+        ->assertAccepted()
+        ->assertJson(['batch_id' => $batch->getKey()]);
+
+    assertDatabaseCount(Batch::class, 1);
+    assertDatabaseCount(Message::class, 1);
+});
+
+it('allows the same reference for different users', function (): void {
+    $firstUser = createUser(initialBalance: 100);
+    $secondUser = createUser(initialBalance: 100);
+
+    $data = [
+        'message' => 'Simple SMS message',
+        'recipients' => ['09121234567'],
+        'reference' => Str::random(),
+    ];
+
+    post(route('api.v1.normal.store'), $data, authHeader($firstUser))
+        ->assertAccepted();
+
+    post(route('api.v1.normal.store'), $data, authHeader($secondUser))
+        ->assertAccepted();
+
+    assertDatabaseCount(Batch::class, 2);
 });
 
 // --------------

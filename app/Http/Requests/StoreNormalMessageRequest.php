@@ -17,10 +17,10 @@ final class StoreNormalMessageRequest extends FormRequest
     public function rules(): array
     {
         return [
-            'message' => [],
-            'recipients' => [],
-            'recipients.*' => [],
-            'reference' => [],
+            'message' => ['required', 'string', 'max:'.config()->integer('messages.max_text_length')],
+            'recipients' => ['required', 'array', 'min:1', 'max:'.config()->integer('messages.max_recipients')],
+            'recipients.*' => ['required', 'string', 'numeric', 'regex:/^09\d{9}$/'],
+            'reference' => ['required', 'string'],
         ];
     }
 }

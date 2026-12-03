@@ -21,18 +21,23 @@ final readonly class StoreNormalMessageAction
     public function handle(User $user, Collection $data): string
     {
         return DB::transaction(function () use ($user, $data): string {
-            $recipientsNumber = count($data->get('recipients'));
+            $recipients = $data->get('recipients');
+            $recipientsNumber = count($recipients);
             $totalCost = $recipientsNumber * config()->integer('billing.sms_price');
 
-            $batch = $user->batches()->create([
-                'reference' => $data->get('reference'),
-                'text' => $data->get('message'),
-                'type' => SmsType::Normal,
-                'recipients_count' => $recipientsNumber,
-                'total_cost' => $totalCost,
-            ]);
+            $batch = $user->batches()->createOrFirst(
+                ['reference' => $data->get('reference')],
+                [
+                    'text' => $data->get('message'),
+                    'type' => SmsType::Normal,
+                    'recipients_count' => $recipientsNumber,
+                    'total_cost' => $totalCost,
+                ],
+            );
 
-            $this->storeMessage->handle($user, $batch, $data->get('recipients'), SmsType::Normal);
+            if ($batch->wasRecentlyCreated) {
+                $this->storeMessage->handle($user, $batch, $recipients, SmsType::Normal);
+            }
 
             return $batch->getKey();
         });

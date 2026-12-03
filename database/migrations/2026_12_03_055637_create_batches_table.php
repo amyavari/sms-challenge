@@ -16,12 +16,14 @@ return new class extends Migration
         Schema::create('batches', function (Blueprint $table): void {
             $table->uuid('id')->primary();
             $table->foreignUuid('user_id')->constrained();
-            $table->string('reference')->unique();
+            $table->string('reference');
             $table->string('type');
             $table->string('text');
             $table->integer('recipients_count');
             $table->unsignedBigInteger('total_cost');
             $table->timestamps();
+
+            $table->unique(['user_id', 'reference']);
         });
     }
 };
