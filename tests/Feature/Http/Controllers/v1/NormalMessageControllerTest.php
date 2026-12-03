@@ -5,6 +5,7 @@ declare(strict_types=1);
 use App\Enums\LedgerType;
 use App\Enums\SentStatus;
 use App\Enums\SmsType;
+use App\Jobs\SendNormalMessagesJob;
 use App\Models\Account;
 use App\Models\Batch;
 use App\Models\LedgerEntry;
@@ -12,6 +13,7 @@ use App\Models\Message;
 use Illuminate\Database\Events\QueryExecuted;
 use Illuminate\Support\Facades\Config;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Str;
 
 use function Pest\Laravel\assertDatabaseCount;
@@ -20,6 +22,8 @@ use function Pest\Laravel\assertDatabaseHas;
 use function Pest\Laravel\post;
 
 beforeEach(function (): void {
+    Queue::fake();
+
     Config::set('billing.currency', 'Rial');
     Config::set('billing.sms_price', 10);
     Config::set('messages.max_recipients', 1_000);
@@ -394,6 +398,8 @@ it('returns the original batch for a duplicate reference of the same user', func
 });
 
 it('allows the same reference for different users', function (): void {
+    Queue::fake();
+
     $firstUser = createUser(initialBalance: 100);
     $secondUser = createUser(initialBalance: 100);
 
@@ -410,6 +416,90 @@ it('allows the same reference for different users', function (): void {
         ->assertAccepted();
 
     assertDatabaseCount(Batch::class, 2);
+    Queue::assertPushed(SendNormalMessagesJob::class, 2);
+});
+
+it('dispatches the normal SMS job with the batch', function (): void {
+    Queue::fake();
+
+    $user = createUser(initialBalance: 100);
+
+    $data = [
+        'message' => 'Simple SMS message',
+        'recipients' => ['09121234567', '09131234568'],
+        'reference' => Str::random(),
+    ];
+
+    post(route('api.v1.normal.store'), $data, authHeader($user))
+        ->assertAccepted();
+
+    $batch = Batch::query()->sole();
+
+    Queue::assertPushedOn(
+        'normal',
+        SendNormalMessagesJob::class,
+        fn (SendNormalMessagesJob $job): bool => $job->batchId === $batch->getKey()
+    );
+});
+
+it('dispatches only one starting job for a large batch', function (): void {
+    Queue::fake();
+
+    Config::set('messages.insert_chunk_size', 200);
+
+    $user = createUser(initialBalance: 100_000);
+
+    $recipients = collect(range(1, 1_000))
+        ->map(fn (int $number): string => '0912'.Str::padLeft((string) $number, 7, '0'))
+        ->all();
+
+    $data = [
+        'message' => 'Bulk SMS message',
+        'recipients' => $recipients,
+        'reference' => Str::random(),
+    ];
+
+    post(route('api.v1.normal.store'), $data, authHeader($user))
+        ->assertAccepted();
+
+    Queue::assertPushedOnce(SendNormalMessagesJob::class);
+});
+
+it('dispatches only one normal SMS job for a duplicate reference', function (): void {
+    Queue::fake();
+
+    $user = createUser(initialBalance: 100);
+
+    $data = [
+        'message' => 'Simple SMS message',
+        'recipients' => ['09121234567', '09131234568'],
+        'reference' => Str::random(),
+    ];
+
+    post(route('api.v1.normal.store'), $data, authHeader($user))
+        ->assertAccepted();
+
+    post(route('api.v1.normal.store'), $data, authHeader($user))
+        ->assertAccepted();
+
+    Queue::assertPushedOnce(SendNormalMessagesJob::class);
+});
+
+it('does not dispatch a normal SMS job when the balance is insufficient', function (): void {
+    Queue::fake();
+
+    $user = createUser(initialBalance: 0);
+
+    $data = [
+        'message' => 'Simple SMS message',
+        'recipients' => ['09121234567', '09131234568'],
+        'reference' => Str::random(),
+    ];
+
+    post(route('api.v1.normal.store'), $data, authHeader($user))
+        ->assertPaymentRequired();
+
+    Queue::assertNothingPushed();
 });
 
 // --------------

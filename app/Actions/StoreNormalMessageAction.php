@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Actions;
 
 use App\Enums\SmsType;
+use App\Jobs\SendNormalMessagesJob;
 use App\Models\User;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
@@ -42,7 +43,10 @@ final readonly class StoreNormalMessageAction
 
             if ($batch->wasRecentlyCreated) {
                 $this->deductBalance->handle($user, $batch, $totalCost);
+
                 $this->storeMessage->handle($user, $batch, $recipients->all(), SmsType::Normal);
+
+                dispatch(new SendNormalMessagesJob((string) $batch->getKey()))->onQueue('normal');
             }
 
             return [
