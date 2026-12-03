@@ -10,4 +10,8 @@ return [
     'max_recipients' => env('MESSAGES_MAX_RECIPIENTS', 1_000),
 
     'max_text_length' => env('MESSAGES_MAX_TEXT_LENGTH', 70),
+
+    'max_batch_size' => env('MESSAGES_MAX_BATCH_SIZE', 100),
+
+    'report_delay_seconds' => env('MESSAGES_REPORT_DELAY_SECONDS', 30),
 ];

@@ -23,6 +23,9 @@ return new class extends Migration
             $table->string('recipient');
             $table->string('type');
             $table->string('status');
+            $table->uuid('chunk_id')->nullable();
+            $table->string('failed_reason')->nullable();
+            $table->timestamp('sent_at')->nullable();
             $table->timestamps();
 
             $table->primary(['id', 'created_at']);

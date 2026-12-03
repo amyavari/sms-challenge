@@ -50,6 +50,8 @@ final class MessageFactory extends Factory
     {
         return $this->state([
             'status' => SentStatus::Queued,
+            'chunk_id' => null,
+            'sent_at' => null,
         ]);
     }
 }

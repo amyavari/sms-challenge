@@ -10,6 +10,7 @@ use Database\Factories\MessageFactory;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Support\Carbon;
 use Override;
 
 /**
@@ -18,6 +19,7 @@ use Override;
  * @property-read string $recipient
  * @property-read SmsType $type
  * @property-read SentStatus $status
+ * @property-read Carbon|null $sent_at
  */
 final class Message extends Model
 {
@@ -46,6 +48,7 @@ final class Message extends Model
         return [
             'type' => SmsType::class,
             'status' => SentStatus::class,
+            'sent_at' => 'datetime',
         ];
     }
 }
