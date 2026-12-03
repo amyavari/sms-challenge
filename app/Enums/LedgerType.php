@@ -7,4 +7,5 @@ namespace App\Enums;
 enum LedgerType: string
 {
     case Charge = 'charge';
+    case Deduction = 'deduction';
 }

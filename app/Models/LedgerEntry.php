@@ -13,6 +13,7 @@ use Override;
 
 /**
  * @property-read string $user_id
+ * @property-read ?string $batch_id
  * @property-read int $amount
  * @property-read LedgerType $type
  */
@@ -27,6 +28,14 @@ final class LedgerEntry extends Model
     public function user(): BelongsTo
     {
         return $this->belongsTo(User::class);
+    }
+
+    /**
+     * @return BelongsTo<Batch, $this>
+     */
+    public function batch(): BelongsTo
+    {
+        return $this->belongsTo(Batch::class);
     }
 
     #[Override]

@@ -2,9 +2,12 @@
 
 declare(strict_types=1);
 
+use App\Enums\LedgerType;
 use App\Enums\SentStatus;
 use App\Enums\SmsType;
+use App\Models\Account;
 use App\Models\Batch;
+use App\Models\LedgerEntry;
 use App\Models\Message;
 use Illuminate\Database\Events\QueryExecuted;
 use Illuminate\Support\Facades\Config;
@@ -12,10 +15,12 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 
 use function Pest\Laravel\assertDatabaseCount;
+use function Pest\Laravel\assertDatabaseEmpty;
 use function Pest\Laravel\assertDatabaseHas;
 use function Pest\Laravel\post;
 
 beforeEach(function (): void {
+    Config::set('billing.currency', 'Rial');
     Config::set('billing.sms_price', 10);
     Config::set('messages.max_recipients', 1_000);
     Config::set('messages.max_text_length', 70);
@@ -115,9 +120,145 @@ it('stores messages in bulk', function (): void {
     expect(Message::query()->count())
         ->toBe(1_000);
     expect($insertMessageQueries)
-        ->count()->toBe(5); // 1000/200
+        ->count()->toBe(5); // 1000 / 200
     expect($elapsedMs)
         ->toBeLessThan(2_000);
+});
+
+it('charges user for their messages', function (): void {
+    $user = createUser(initialBalance: 100);
+
+    $data = [
+        'message' => 'Simple SMS message',
+        'recipients' => ['09121234567', '09131234568'],
+        'reference' => Str::random(),
+    ];
+
+    post(route('api.v1.normal.store'), $data, authHeader($user));
+
+    $batch = Batch::query()->sole();
+
+    assertDatabaseHas(Account::class, [
+        'user_id' => $user->getKey(),
+        'balance' => 80, // 100 - (2 * 10)
+    ]);
+
+    assertDatabaseHas(LedgerEntry::class, [
+        'user_id' => $user->getKey(),
+        'batch_id' => $batch->getKey(),
+        'type' => LedgerType::Deduction,
+        'amount' => 20,
+    ]);
+
+    assertDatabaseHas(Batch::class, [
+        'id' => $batch->getKey(),
+        'recipients_count' => 2,
+        'total_cost' => 20,
+    ]);
+});
+
+it('charges and stores only unique recipients', function (): void {
+    $user = createUser(initialBalance: 100);
+
+    $data = [
+        'message' => 'Simple SMS message',
+        'recipients' => ['09121234567', '09131234568', '09121234567'],
+        'reference' => Str::random(),
+    ];
+
+    post(route('api.v1.normal.store'), $data, authHeader($user));
+
+    $batch = Batch::query()->sole();
+
+    assertDatabaseHas(Account::class, [
+        'user_id' => $user->getKey(),
+        'balance' => 80, // 100 - (2 * 10)
+    ]);
+
+    assertDatabaseHas(LedgerEntry::class, [
+        'user_id' => $user->getKey(),
+        'batch_id' => $batch->getKey(),
+        'type' => LedgerType::Deduction,
+        'amount' => 20,
+    ]);
+
+    assertDatabaseHas(Batch::class, [
+        'id' => $batch->getKey(),
+        'recipients_count' => 2,
+        'total_cost' => 20,
+    ]);
+
+    assertDatabaseCount(Message::class, 2);
+
+    expect(Message::query()->where('recipient', '09121234567')->count())
+        ->toBe(1);
+});
+
+it('returns the batch summary', function (): void {
+    $user = createUser(initialBalance: 100);
+
+    $data = [
+        'message' => 'Simple SMS message',
+        'recipients' => ['09121234567', '09131234568', '09121234567'],
+        'reference' => Str::random(),
+    ];
+
+    $response = post(route('api.v1.normal.store'), $data, authHeader($user))
+        ->assertAccepted();
+
+    $batch = Batch::query()->sole();
+
+    $response->assertJson([
+        'total_sms' => 2,
+        'duplicates_removed' => 1,
+        'total_cost' => 20,
+        'currency' => 'Rial',
+        'batch_id' => $batch->getKey(),
+    ]);
+});
+
+it('rejects the request when the balance is insufficient', function (): void {
+    $user = createUser(initialBalance: 10);
+
+    $data = [
+        'message' => 'Simple SMS message',
+        'recipients' => ['09121234567', '09131234568'],
+        'reference' => Str::random(),
+    ];
+
+    post(route('api.v1.normal.store'), $data, authHeader($user))
+        ->assertPaymentRequired()
+        ->assertJson(['message' => 'Insufficient balance.']);
+
+    assertDatabaseHas(Account::class, [
+        'user_id' => $user->getKey(),
+        'balance' => 10,
+    ]);
+
+    assertDatabaseEmpty(Batch::class);
+    assertDatabaseEmpty(Message::class);
+    assertDatabaseEmpty(LedgerEntry::class);
+});
+
+it('uses the entire balance', function (): void {
+    $user = createUser(initialBalance: 20);
+
+    $body = [
+        'message' => 'Simple SMS message',
+        'recipients' => ['09121234567', '09131234568'],
+        'reference' => Str::random(),
+    ];
+
+    post(route('api.v1.normal.store'), $body, authHeader($user))
+        ->assertAccepted();
+
+    assertDatabaseHas(Account::class, [
+        'user_id' => $user->getKey(),
+        'balance' => 0,
+    ]);
+
+    assertDatabaseCount(Batch::class, 1);
+    assertDatabaseCount(Message::class, 2);
 });
 
 it('rejects more recipients than the configured limit', function (): void {
@@ -135,7 +276,7 @@ it('rejects more recipients than the configured limit', function (): void {
         ->assertUnprocessable()
         ->assertJsonValidationErrors('recipients');
 
-    assertDatabaseCount(Batch::class, 0);
+    assertDatabaseEmpty(Batch::class);
 });
 
 it('validates the message', function (mixed $message): void {
@@ -245,6 +386,11 @@ it('returns the original batch for a duplicate reference of the same user', func
 
     assertDatabaseCount(Batch::class, 1);
     assertDatabaseCount(Message::class, 1);
+    assertDatabaseCount(LedgerEntry::class, 1);
+    assertDatabaseHas(Account::class, [
+        'user_id' => $user->getKey(),
+        'balance' => 90, // charged once
+    ]);
 });
 
 it('allows the same reference for different users', function (): void {

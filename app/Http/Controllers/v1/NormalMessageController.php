@@ -17,11 +17,11 @@ final class NormalMessageController extends Controller
         $user = $this->resolveUser($request);
         $validated = $request->collect();
 
-        $batchId = $storeNormalMessage->handle($user, $validated);
+        $result = $storeNormalMessage->handle($user, $validated);
 
-        return response()->json(
-            ['batch_id' => $batchId],
-            Response::HTTP_ACCEPTED
-        );
+        return response()->json([
+            ...$result,
+            'currency' => config()->string('billing.currency'),
+        ], Response::HTTP_ACCEPTED);
     }
 }
