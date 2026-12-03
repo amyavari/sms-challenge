@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 use App\Http\Controllers\v1\CreditChargeController;
 use App\Http\Controllers\v1\CreditController;
+use App\Http\Controllers\v1\NormalMessageController;
 use App\Http\Controllers\v1\UserController;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Support\Facades\Route;
@@ -20,4 +21,7 @@ Route::prefix('/v1')->name('api.v1.')->group(function (): void {
 
     Route::get('/credit', [CreditController::class, 'show'])
         ->name('credit.show');
+
+    Route::post('/normal', [NormalMessageController::class, 'store'])
+        ->name('normal.store');
 });
