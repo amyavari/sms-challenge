@@ -10,11 +10,11 @@ use App\Models\User;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 
-final readonly class StoreNormalMessageAction
+final readonly class CreateNormalBatchAction
 {
     public function __construct(
-        private StoreMessagesAction $storeMessage,
-        private DeductBalanceAction $deductBalance,
+        private InsertBatchMessagesAction $insertBatchMessages,
+        private DeductAccountBalanceAction $deductAccountBalance,
     ) {}
 
     /**
@@ -42,9 +42,9 @@ final readonly class StoreNormalMessageAction
             );
 
             if ($batch->wasRecentlyCreated) {
-                $this->deductBalance->handle($user, $batch, $totalCost);
+                $this->deductAccountBalance->handle($user, $batch, $totalCost);
 
-                $this->storeMessage->handle($user, $batch, $recipients->all(), SmsType::Normal);
+                $this->insertBatchMessages->handle($batch, $recipients->all(), SmsType::Normal);
 
                 dispatch(new SendNormalMessagesJob((string) $batch->getKey()))->onQueue('normal');
             }

@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace App\Http\Controllers\v1;
 
-use App\Actions\StoreNormalMessageAction;
+use App\Actions\CreateNormalBatchAction;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\StoreNormalMessageRequest;
 use Illuminate\Http\JsonResponse;
@@ -12,12 +12,12 @@ use Symfony\Component\HttpFoundation\Response;
 
 final class NormalMessageController extends Controller
 {
-    public function store(StoreNormalMessageRequest $request, StoreNormalMessageAction $storeNormalMessage): JsonResponse
+    public function store(StoreNormalMessageRequest $request, CreateNormalBatchAction $createNormalBatch): JsonResponse
     {
         $user = $this->resolveUser($request);
-        $validated = $request->collect();
+        $validated = $request->safe()->collect();
 
-        $result = $storeNormalMessage->handle($user, $validated);
+        $result = $createNormalBatch->handle($user, $validated);
 
         return response()->json([
             ...$result,

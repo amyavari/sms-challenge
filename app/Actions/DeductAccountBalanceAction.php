@@ -10,7 +10,7 @@ use App\Models\User;
 use Illuminate\Support\Facades\DB;
 use Symfony\Component\HttpFoundation\Response;
 
-final readonly class DeductBalanceAction
+final readonly class DeductAccountBalanceAction
 {
     public function __construct(
         private CreateLedgerEntryAction $createLedgerEntry

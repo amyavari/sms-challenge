@@ -14,7 +14,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 use Override;
 
 /**
- * @property-read string $user-id
+ * @property-read string $user_id
  * @property-read string $reference
  * @property-read SmsType $type
  * @property-read string $text

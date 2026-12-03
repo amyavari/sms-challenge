@@ -54,7 +54,7 @@ function createUser(int $initialBalance = 0): User
 }
 
 /**
- * @return array<X-User-Id,string>
+ * @return array{X-User-Id: string}
  */
 function authHeader(User $user): array
 {

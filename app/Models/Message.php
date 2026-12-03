@@ -13,8 +13,8 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Override;
 
 /**
- * @property-read string $user-id
- * @property-read string $batch-id
+ * @property-read string $user_id
+ * @property-read string $batch_id
  * @property-read string $recipient
  * @property-read SmsType $type
  * @property-read SentStatus $status
