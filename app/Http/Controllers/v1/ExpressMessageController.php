@@ -17,11 +17,11 @@ final class ExpressMessageController extends Controller
         $user = $this->resolveUser($request);
         $validated = $request->safe()->collect();
 
-        $batchId = $createExpressBatch->handle($user, $validated);
+        $result = $createExpressBatch->handle($user, $validated);
 
-        return response()->json(
-            ['batch_id' => $batchId],
-            Response::HTTP_ACCEPTED
-        );
+        return response()->json([
+            ...$result,
+            'currency' => config()->string('billing.currency'),
+        ], Response::HTTP_ACCEPTED);
     }
 }

@@ -15,14 +15,16 @@ final readonly class CreateExpressBatchAction
 {
     public function __construct(
         private InsertBatchMessagesAction $insertBatchMessages,
+        private DeductAccountBalanceAction $deductAccountBalance,
     ) {}
 
     /**
      * @param  Collection<string, mixed>  $data
+     * @return array{batch_id: string, total_cost: int}
      */
-    public function handle(User $user, Collection $data): string
+    public function handle(User $user, Collection $data): array
     {
-        return DB::transaction(function () use ($user, $data): string {
+        return DB::transaction(function () use ($user, $data): array {
             $totalCost = config()->integer('billing.sms_price');
 
             $batch = $user->batches()->createOrFirst(
@@ -36,6 +38,8 @@ final readonly class CreateExpressBatchAction
             );
 
             if ($batch->wasRecentlyCreated) {
+                $this->deductAccountBalance->handle($user, $batch, $totalCost);
+
                 $this->insertBatchMessages->handle(
                     $batch,
                     $this->normalizeRecipientToList($data),
@@ -44,7 +48,10 @@ final readonly class CreateExpressBatchAction
                 );
             }
 
-            return $batch->getKey();
+            return [
+                'batch_id' => $batch->getKey(),
+                'total_cost' => $batch->total_cost,
+            ];
         });
     }
 

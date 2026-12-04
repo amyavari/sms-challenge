@@ -2,15 +2,19 @@
 
 declare(strict_types=1);
 
+use App\Enums\LedgerType;
 use App\Enums\SentStatus;
 use App\Enums\SmsType;
+use App\Models\Account;
 use App\Models\Batch;
+use App\Models\LedgerEntry;
 use App\Models\Message;
 use Illuminate\Support\Facades\Config;
 use Illuminate\Support\Facades\Date;
 use Illuminate\Support\Str;
 
 use function Pest\Laravel\assertDatabaseCount;
+use function Pest\Laravel\assertDatabaseEmpty;
 use function Pest\Laravel\assertDatabaseHas;
 use function Pest\Laravel\post;
 
@@ -60,6 +64,73 @@ it('stores the message in the database', function (): void {
         'status' => SentStatus::Queued,
     ]);
 
+    assertDatabaseCount(Message::class, 1);
+});
+
+it('charges user for their message', function (): void {
+    $user = createUser(initialBalance: 100);
+
+    post(route('api.v1.express.store'), expressPayload(), authHeader($user));
+
+    $batch = Batch::query()->sole();
+
+    assertDatabaseHas(Account::class, [
+        'user_id' => $user->getKey(),
+        'balance' => 90, // 100 - 10
+    ]);
+
+    assertDatabaseHas(LedgerEntry::class, [
+        'user_id' => $user->getKey(),
+        'batch_id' => $batch->getKey(),
+        'type' => LedgerType::Deduction,
+        'amount' => 10,
+    ]);
+});
+
+it('returns the batch summary', function (): void {
+    $user = createUser(initialBalance: 100);
+
+    $response = post(route('api.v1.express.store'), expressPayload(), authHeader($user))
+        ->assertAccepted();
+
+    $batch = Batch::query()->sole();
+
+    $response->assertJson([
+        'batch_id' => $batch->getKey(),
+        'total_cost' => 10,
+        'currency' => 'Rial',
+    ]);
+});
+
+it('rejects the request when the balance is insufficient', function (): void {
+    $user = createUser(initialBalance: 9);
+
+    post(route('api.v1.express.store'), expressPayload(), authHeader($user))
+        ->assertPaymentRequired()
+        ->assertJson(['message' => 'Insufficient balance.']);
+
+    assertDatabaseHas(Account::class, [
+        'user_id' => $user->getKey(),
+        'balance' => 9,
+    ]);
+
+    assertDatabaseEmpty(Batch::class);
+    assertDatabaseEmpty(Message::class);
+    assertDatabaseEmpty(LedgerEntry::class);
+});
+
+it('uses the entire balance', function (): void {
+    $user = createUser(initialBalance: 10);
+
+    post(route('api.v1.express.store'), expressPayload(), authHeader($user))
+        ->assertAccepted();
+
+    assertDatabaseHas(Account::class, [
+        'user_id' => $user->getKey(),
+        'balance' => 0,
+    ]);
+
+    assertDatabaseCount(Batch::class, 1);
     assertDatabaseCount(Message::class, 1);
 });
 
@@ -145,6 +216,12 @@ it('returns the original batch for a duplicate reference of the same user', func
 
     assertDatabaseCount(Batch::class, 1);
     assertDatabaseCount(Message::class, 1);
+    assertDatabaseCount(LedgerEntry::class, 1);
+
+    assertDatabaseHas(Account::class, [
+        'user_id' => $user->getKey(),
+        'balance' => 90, // charged once
+    ]);
 });
 
 it('allows the same reference for different users', function (): void {
