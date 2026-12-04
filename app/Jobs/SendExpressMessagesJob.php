@@ -4,17 +4,22 @@ declare(strict_types=1);
 
 namespace App\Jobs;
 
+use App\Actions\RefundFailedChunkAction;
 use App\Contracts\ProviderSelector;
 use App\Enums\SentStatus;
 use App\Enums\SmsType;
 use App\Facades\Operator;
+use App\Models\Batch;
 use App\Models\Message;
 use App\Services\ProviderLatencyTracker;
+use Carbon\CarbonInterface;
 use Illuminate\Contracts\Queue\ShouldBeUniqueUntilProcessing;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Foundation\Queue\Queueable;
+use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
 
 final class SendExpressMessagesJob implements ShouldBeUniqueUntilProcessing, ShouldQueue
@@ -25,21 +30,14 @@ final class SendExpressMessagesJob implements ShouldBeUniqueUntilProcessing, Sho
 
     private int $chunkSize;
 
-    /**
-     * @param  array<string>  $skippedProviders
-     */
-    public function __construct(
-        public readonly ?string $chunkId = null,
-        public readonly array $skippedProviders = [],
-    ) {
+    public function __construct()
+    {
         $this->chunkSize = max(1, config()->integer('messages.express_batch_size'));
     }
 
     public function uniqueId(): string
     {
-        return $this->chunkId === null
-            ? 'send-express-messages'
-            : 'send-express-chunk:'.$this->chunkId;
+        return 'send-express-messages';
     }
 
     public function uniqueFor(): int
@@ -50,12 +48,8 @@ final class SendExpressMessagesJob implements ShouldBeUniqueUntilProcessing, Sho
     public function handle(
         ProviderSelector $providerSelector,
         ProviderLatencyTracker $latencyTracker,
+        RefundFailedChunkAction $refundFailedChunk,
     ): void {
-        if ($this->chunkId !== null) {
-            // Chunk-scoped retries are implemented in the next commit.
-            return;
-        }
-
         $chunkId = $this->newChunkId();
 
         $messages = $this->claimChunk($chunkId);
@@ -66,32 +60,17 @@ final class SendExpressMessagesJob implements ShouldBeUniqueUntilProcessing, Sho
 
         $this->dispatchNextChunk();
 
-        $provider = $providerSelector->select($this->skippedProviders);
+        $expiresAt = $this->earliestExpiry($messages);
 
-        if ($provider === null) {
-            $this->updateChunkStatus($chunkId, SentStatus::Failed, 'express_unavailable');
+        $failedReason = $this->isExpired($expiresAt)
+            ? 'express_expired'
+            : $this->sendChunkWithFailover($messages, $chunkId, $expiresAt, $providerSelector, $latencyTracker);
 
-            return;
+        if ($failedReason !== null) {
+            $this->refundChunkBatches($messages, $chunkId, $failedReason, $refundFailedChunk);
         }
 
-        $operator = Operator::driver($provider);
-        $startedAt = now()->getPreciseTimestamp(3);
-
-        $operator->sendExpress($chunkId, $this->buildMessages($messages));
-
-        $elapsedMs = (int) round(now()->getPreciseTimestamp(3) - $startedAt);
-
-        $latencyTracker->record($provider, $elapsedMs);
-
-        if ($operator->successful()) {
-            $this->updateChunkStatus($chunkId, SentStatus::Successful);
-
-            return;
-        }
-
-        $failedReason = sprintf('%s - %s', $operator->errorCode(), $operator->error());
-
-        $this->updateChunkStatus($chunkId, SentStatus::Failed, $failedReason);
+        $this->markChunkAsSuccessful($chunkId);
     }
 
     private function newChunkId(): string
@@ -143,6 +122,95 @@ final class SendExpressMessagesJob implements ShouldBeUniqueUntilProcessing, Sho
             ]);
     }
 
+    private function dispatchNextChunk(): void
+    {
+        if ($this->hasMoreMessages) {
+            dispatch(new self())->onQueue('express');
+        }
+    }
+
+    /**
+     * @param  Collection<int, Message>  $messages
+     */
+    private function earliestExpiry(Collection $messages): ?CarbonInterface
+    {
+        $earliest = null;
+
+        foreach ($messages as $message) {
+            $expiresAt = $message->expires_at;
+
+            if ($expiresAt === null) {
+                continue;
+            }
+
+            if ($earliest === null || $expiresAt->lessThan($earliest)) {
+                $earliest = $expiresAt;
+            }
+        }
+
+        return $earliest;
+    }
+
+    private function isExpired(?CarbonInterface $expiresAt): bool
+    {
+        return $expiresAt instanceof CarbonInterface && $expiresAt->lessThanOrEqualTo(now());
+    }
+
+    /**
+     * Send the chunk to the next untried provider until one accepts or all fail.
+     *
+     * @param  Collection<int, Message>  $messages
+     * @return string|null The failure reason, or null when the chunk was sent.
+     */
+    private function sendChunkWithFailover(
+        Collection $messages,
+        string $chunkId,
+        ?CarbonInterface $expiresAt,
+        ProviderSelector $providerSelector,
+        ProviderLatencyTracker $latencyTracker,
+    ): ?string {
+        $operatorMessages = $this->buildMessages($messages);
+        $triedProviders = [];
+        $lastFailure = null;
+
+        while (true) {
+            $provider = $providerSelector->select($triedProviders);
+
+            if ($provider === null) {
+                return $lastFailure ?? 'express_unavailable';
+            }
+
+            $operator = Operator::driver($provider);
+            $startedAt = now()->getPreciseTimestamp(3);
+            $timedOut = false;
+
+            try {
+                $operator->sendExpress($chunkId, $operatorMessages);
+            } catch (ConnectionException) {
+                $timedOut = true;
+            }
+
+            if (! $timedOut && $operator->successful()) {
+                $elapsedMs = (int) round(now()->getPreciseTimestamp(3) - $startedAt);
+
+                $latencyTracker->record($provider, $elapsedMs);
+
+                return null;
+            }
+
+            $this->recordFailedAttempt($chunkId, $provider, $timedOut ? 'timeout' : 'rejected', $latencyTracker);
+
+            $triedProviders[] = $provider;
+            $lastFailure = $timedOut
+                ? 'express_timeout'
+                : sprintf('%s - %s', $operator->errorCode(), $operator->error());
+
+            if ($this->isExpired($expiresAt)) {
+                return 'express_expired';
+            }
+        }
+    }
+
     /**
      * @param  Collection<int, Message>  $messages
      * @return array<string, string>
@@ -154,21 +222,44 @@ final class SendExpressMessagesJob implements ShouldBeUniqueUntilProcessing, Sho
             ->all();
     }
 
-    private function updateChunkStatus(string $chunkId, SentStatus $status, ?string $reason = null): void
+    private function recordFailedAttempt(
+        string $chunkId,
+        string $provider,
+        string $reason,
+        ProviderLatencyTracker $latencyTracker,
+    ): void {
+        Log::warning('Express SMS provider failed the chunk.', [
+            'chunk_id' => $chunkId,
+            'provider' => $provider,
+            'reason' => $reason,
+        ]);
+
+        $latencyTracker->recordFailure($provider);
+    }
+
+    private function markChunkAsSuccessful(string $chunkId): void
     {
         Message::query()
             ->where('chunk_id', $chunkId)
             ->where('status', SentStatus::Processing)
             ->update([
-                'status' => $status,
-                'failed_reason' => $reason,
+                'status' => SentStatus::Successful,
+                'failed_reason' => null,
             ]);
     }
 
-    private function dispatchNextChunk(): void
-    {
-        if ($this->hasMoreMessages) {
-            dispatch(new self())->onQueue('express');
-        }
+    /**
+     * @param  Collection<int, Message>  $messages
+     */
+    private function refundChunkBatches(
+        Collection $messages,
+        string $chunkId,
+        string $reason,
+        RefundFailedChunkAction $refundFailedChunk,
+    ): void {
+        $messages
+            ->map(fn (Message $message): Batch => $message->batch)
+            ->unique('id')
+            ->each(fn (Batch $batch) => $refundFailedChunk->handle($batch, $chunkId, $reason));
     }
 }

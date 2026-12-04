@@ -253,12 +253,7 @@ it('dispatches the express SMS job', function (): void {
     post(route('api.v1.express.store'), expressPayload(), authHeader($user))
         ->assertAccepted();
 
-    Queue::assertPushedOn(
-        'express',
-        SendExpressMessagesJob::class,
-        fn (SendExpressMessagesJob $job): bool => $job->chunkId === null
-            && $job->skippedProviders === [],
-    );
+    Queue::assertPushedOn('express', SendExpressMessagesJob::class);
 });
 
 it('dispatches only one express SMS job for a duplicate reference', function (): void {
