@@ -14,9 +14,11 @@ interface Operator
     public function sendNormal(string $chunkId, array $messages): self;
 
     /**
-     * Send a single express SMS.
+     * Send a batch of express SMS messages.
+     *
+     * @param  array<string, string>  $messages
      */
-    public function sendExpress(string $phone, string $message): self;
+    public function sendExpress(string $chunkId, array $messages): self;
 
     /**
      * Whether the last send was successful.

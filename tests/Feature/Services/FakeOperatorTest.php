@@ -90,7 +90,7 @@ it('sleeps for the configured latency when sending an express message', function
     $fake = Operator::fake();
     $fake->latency(ms: 200);
 
-    Operator::driver()->sendExpress('0912', 'otp');
+    Operator::driver()->sendExpress('chunk-1', ['0912' => 'otp']);
 
     Sleep::assertSlept(
         fn (CarbonInterval $duration): bool => $duration->milliseconds === 200,
@@ -110,6 +110,6 @@ it('throws a connection exception when configured to throw on an express message
     $fake = Operator::fake();
     $fake->throw();
 
-    expect(fn () => Operator::driver()->sendExpress('0912', 'otp'))
+    expect(fn () => Operator::driver()->sendExpress('chunk-1', ['0912' => 'otp']))
         ->toThrow(ConnectionException::class);
 });

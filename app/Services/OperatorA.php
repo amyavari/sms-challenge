@@ -19,8 +19,10 @@ final class OperatorA implements Operator
 
     /**
      * {@inheritdoc}
+     *
+     * @param  array<string, string>  $messages
      */
-    public function sendExpress(string $phone, string $message): self
+    public function sendExpress(string $chunkId, array $messages): self
     {
         //
         return $this;

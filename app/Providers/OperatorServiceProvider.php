@@ -5,11 +5,16 @@ declare(strict_types=1);
 namespace App\Providers;
 
 use App\Contracts\Operator;
+use App\Contracts\ProviderSelector;
 use App\Services\OperatorA;
+use App\Services\OperatorB;
 use App\Services\OperatorManager;
+use App\Services\ProviderLatencyTracker;
+use App\Services\WeightedRandomProviderSelector;
 use Illuminate\Foundation\Application;
 use Illuminate\Support\ServiceProvider;
 use Override;
+use Random\Randomizer;
 
 final class OperatorServiceProvider extends ServiceProvider
 {
@@ -18,6 +23,7 @@ final class OperatorServiceProvider extends ServiceProvider
      */
     public const array OPERATORS = [
         'operator-a' => OperatorA::class,
+        'operator-b' => OperatorB::class,
     ];
 
     /**
@@ -35,5 +41,14 @@ final class OperatorServiceProvider extends ServiceProvider
 
             return $manager;
         });
+
+        $this->app->singleton(
+            ProviderSelector::class,
+            fn (Application $app): ProviderSelector => new WeightedRandomProviderSelector(
+                $app->make(ProviderLatencyTracker::class),
+                $app->make(Randomizer::class),
+                array_keys(self::OPERATORS),
+            ),
+        );
     }
 }
