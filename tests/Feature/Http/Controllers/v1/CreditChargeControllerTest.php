@@ -5,18 +5,16 @@ declare(strict_types=1);
 use App\Enums\LedgerType;
 use App\Models\Account;
 use App\Models\LedgerEntry;
-use App\Models\User;
 
 use function Pest\Laravel\assertDatabaseHas;
 use function Pest\Laravel\post;
 
 it("charges the user's account and returns the new balance", function (): void {
-    $user = User::factory()->has(Account::factory(['balance' => 200]))->create();
+    $user = createUser(initialBalance: 200);
 
     $data = ['amount' => 1000];
-    $header = ['X-User-Id' => $user->getKey()];
 
-    post(route('api.v1.credit.charges.store'), $data, $header)
+    post(route('api.v1.credit.charges.store'), $data, authHeader($user))
         ->assertCreated()
         ->assertJson([
             'balance' => 1200, // 1000 + previous 200
@@ -35,13 +33,11 @@ it("charges the user's account and returns the new balance", function (): void {
 });
 
 it('only accepts a positive integer as the amount', function (mixed $amount): void {
-    $user = User::factory()->has(Account::factory(['balance' => 200]))->create();
+    $user = createUser(initialBalance: 200);
 
-    post(
-        uri: route('api.v1.credit.charges.store'),
-        data: ['amount' => $amount],
-        headers: ['X-User-Id' => $user->getKey()]
-    )
+    $data = ['amount' => $amount];
+
+    post(route('api.v1.credit.charges.store'), $data, authHeader($user))
         ->assertUnprocessable()
         ->assertJsonValidationErrors('amount');
 })->with([

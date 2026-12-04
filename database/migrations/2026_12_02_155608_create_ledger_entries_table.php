@@ -18,6 +18,7 @@ return new class extends Migration
             $table->foreignUuid('user_id')->constrained();
             $table->unsignedBigInteger('amount');
             $table->string('type');
+            $table->uuid('chunk_id')->nullable();
             $table->timestamps();
         });
     }

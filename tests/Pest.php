@@ -2,6 +2,8 @@
 
 declare(strict_types=1);
 
+use App\Models\Account;
+use App\Models\User;
 use Illuminate\Foundation\Testing\LazilyRefreshDatabase;
 use Tests\TestCase;
 
@@ -44,7 +46,19 @@ expect()->extend('toBeOne', fn () => $this->toBe(1));
 |
 */
 
-function something(): void
+function createUser(int $initialBalance = 0): User
 {
-    // ..
+    return User::factory()
+        ->has(Account::factory(['balance' => $initialBalance]))
+        ->create();
+}
+
+/**
+ * @return array{X-User-Id: string}
+ */
+function authHeader(User $user): array
+{
+    return [
+        'X-User-Id' => $user->getKey(),
+    ];
 }

@@ -78,7 +78,7 @@ it('sleeps for the configured latency when sending a normal message', function (
     $fake = Operator::fake();
     $fake->latency(ms: 200);
 
-    Operator::driver()->sendNormal(['0912' => 'message']);
+    Operator::driver()->sendNormal('chunk-1', ['0912' => 'message']);
 
     Sleep::assertSlept(
         fn (CarbonInterval $duration): bool => $duration->milliseconds === 200,
@@ -102,7 +102,7 @@ it('throws a connection exception when configured to throw on a normal message',
     $fake = Operator::fake();
     $fake->throw();
 
-    expect(fn () => Operator::driver()->sendNormal(['0912' => 'message']))
+    expect(fn () => Operator::driver()->sendNormal('chunk-1', ['0912' => 'message']))
         ->toThrow(ConnectionException::class);
 });
 

@@ -11,7 +11,7 @@ final class OperatorA implements Operator
     /**
      * {@inheritdoc}
      */
-    public function sendNormal(array $messages): self
+    public function sendNormal(string $chunkId, array $messages): self
     {
         //
         return $this;

@@ -6,6 +6,7 @@ namespace Tests\Fixtures;
 
 use App\Contracts\Operator;
 use Illuminate\Http\Client\ConnectionException;
+use Illuminate\Support\Arr;
 use Illuminate\Support\Sleep;
 use Illuminate\Support\Str;
 
@@ -22,6 +23,13 @@ final class FakeOperator implements Operator
     private ?string $errorCode = null;
 
     private ?string $reference = null;
+
+    private string $calledMethod = '';
+
+    /**
+     * @var array<string,mixed>
+     */
+    private array $receivedParameters = [];
 
     /**
      * Configure the fake to report a successful API call.
@@ -69,11 +77,27 @@ final class FakeOperator implements Operator
         return $this;
     }
 
+    public function receivedParameter(string $parameter): mixed
+    {
+        return Arr::get($this->receivedParameters, $parameter);
+    }
+
+    /**
+     * @param  string  $method  'normal','express'
+     */
+    public function methodIsCalled(string $method): bool
+    {
+        return $this->calledMethod === $method;
+    }
+
     /**
      * {@inheritdoc}
      */
-    public function sendNormal(array $messages): self
+    public function sendNormal(string $chunkId, array $messages): self
     {
+        $this->calledMethod = 'normal';
+        $this->receivedParameters = ['chunkId' => $chunkId, 'messages' => $messages];
+
         $this->sleepIfConfigured();
 
         $this->throwIfConfigured();
@@ -86,6 +110,9 @@ final class FakeOperator implements Operator
      */
     public function sendExpress(string $phone, string $message): self
     {
+        $this->calledMethod = 'express';
+        $this->receivedParameters = ['phone' => $phone, 'message' => $message];
+
         $this->sleepIfConfigured();
 
         $this->throwIfConfigured();

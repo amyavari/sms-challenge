@@ -9,9 +9,12 @@ use Database\Factories\LedgerEntryFactory;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Override;
 
 /**
  * @property-read string $user_id
+ * @property-read ?string $batch_id
+ * @property-read ?string $chunk_id
  * @property-read int $amount
  * @property-read LedgerType $type
  */
@@ -28,6 +31,15 @@ final class LedgerEntry extends Model
         return $this->belongsTo(User::class);
     }
 
+    /**
+     * @return BelongsTo<Batch, $this>
+     */
+    public function batch(): BelongsTo
+    {
+        return $this->belongsTo(Batch::class);
+    }
+
+    #[Override]
     protected function casts(): array
     {
         return [

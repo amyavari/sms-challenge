@@ -11,7 +11,7 @@ interface Operator
      *
      * @param  array<string, string>  $messages
      */
-    public function sendNormal(array $messages): self;
+    public function sendNormal(string $chunkId, array $messages): self;
 
     /**
      * Send a single express SMS.
