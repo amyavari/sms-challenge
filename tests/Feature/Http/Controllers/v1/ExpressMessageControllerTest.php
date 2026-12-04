@@ -5,12 +5,14 @@ declare(strict_types=1);
 use App\Enums\LedgerType;
 use App\Enums\SentStatus;
 use App\Enums\SmsType;
+use App\Jobs\SendExpressMessagesJob;
 use App\Models\Account;
 use App\Models\Batch;
 use App\Models\LedgerEntry;
 use App\Models\Message;
 use Illuminate\Support\Facades\Config;
 use Illuminate\Support\Facades\Date;
+use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Str;
 
 use function Pest\Laravel\assertDatabaseCount;
@@ -19,6 +21,8 @@ use function Pest\Laravel\assertDatabaseHas;
 use function Pest\Laravel\post;
 
 beforeEach(function (): void {
+    Queue::fake();
+
     Config::set('billing.currency', 'Rial');
     Config::set('billing.sms_price', 10);
     Config::set('messages.max_text_length', 70);
@@ -241,6 +245,59 @@ it('allows the same reference for different users', function (): void {
 
     expect(Batch::query()->where('reference', $reference)->count())
         ->toBe(2);
+});
+
+it('dispatches the express SMS job', function (): void {
+    $user = createUser(initialBalance: 100);
+
+    post(route('api.v1.express.store'), expressPayload(), authHeader($user))
+        ->assertAccepted();
+
+    Queue::assertPushedOn(
+        'express',
+        SendExpressMessagesJob::class,
+        fn (SendExpressMessagesJob $job): bool => $job->chunkId === null
+            && $job->skippedProviders === [],
+    );
+});
+
+it('dispatches only one express SMS job for a duplicate reference', function (): void {
+    $user = createUser(initialBalance: 100);
+
+    $payload = expressPayload();
+
+    post(route('api.v1.express.store'), $payload, authHeader($user))
+        ->assertAccepted();
+
+    post(route('api.v1.express.store'), $payload, authHeader($user))
+        ->assertAccepted();
+
+    Queue::assertPushedOnce(SendExpressMessagesJob::class);
+});
+
+it('dispatches only one express SMS job for two users at the same time', function (): void {
+    $firstUser = createUser(initialBalance: 100);
+    $secondUser = createUser(initialBalance: 100);
+
+    post(route('api.v1.express.store'), expressPayload(), authHeader($firstUser))
+        ->assertAccepted();
+
+    post(route('api.v1.express.store'), expressPayload(), authHeader($secondUser))
+        ->assertAccepted();
+
+    assertDatabaseCount(Batch::class, 2);
+    assertDatabaseCount(Message::class, 2);
+
+    Queue::assertPushedOnce(SendExpressMessagesJob::class);
+});
+
+it('does not dispatch an express SMS job when the balance is insufficient', function (): void {
+    $user = createUser(initialBalance: 0);
+
+    post(route('api.v1.express.store'), expressPayload(), authHeader($user))
+        ->assertPaymentRequired();
+
+    Queue::assertNothingPushed();
 });
 
 it('validates expires_at', function (mixed $expiresAt): void {

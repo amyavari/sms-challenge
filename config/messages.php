@@ -17,4 +17,7 @@ return [
 
     // Seconds
     'express_give_up_after' => env('MESSAGES_EXPRESS_GIVE_UP_AFTER', 120),
+
+    // Seconds
+    'express_unique_for' => env('MESSAGES_EXPRESS_UNIQUE_FOR', 30),
 ];
