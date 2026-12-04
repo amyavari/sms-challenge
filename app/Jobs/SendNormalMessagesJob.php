@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Jobs;
 
+use App\Actions\RefundFailedChunkAction;
 use App\Enums\SentStatus;
 use App\Facades\Operator;
 use App\Models\Batch;
@@ -30,7 +31,7 @@ final class SendNormalMessagesJob implements ShouldQueue
         $this->chunkSize = max(1, config()->integer('messages.max_batch_size')); // Can't be less than 1
     }
 
-    public function handle(): void
+    public function handle(RefundFailedChunkAction $refundFailedChunk): void
     {
         $batch = $this->findBatch();
 
@@ -70,7 +71,9 @@ final class SendNormalMessagesJob implements ShouldQueue
         if ($operator->successful()) {
             $this->updateChunkStatus($chunkId, SentStatus::Successful);
         } else {
-            $this->updateChunkStatus($chunkId, SentStatus::Failed, sprintf('%s - %s', $operator->errorCode(), $operator->error()));
+            $failedReason = sprintf('%s - %s', $operator->errorCode(), $operator->error());
+
+            $refundFailedChunk->handle($batch, $chunkId, $failedReason);
         }
 
         $this->dispatchNextChunk($batch);

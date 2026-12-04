@@ -2,15 +2,20 @@
 
 declare(strict_types=1);
 
+use App\Actions\RefundFailedChunkAction;
+use App\Enums\LedgerType;
 use App\Enums\SentStatus;
 use App\Facades\Operator;
 use App\Jobs\ReportNormalChunkStatusJob;
 use App\Jobs\SendNormalMessagesJob;
 use App\Models\Batch;
+use App\Models\LedgerEntry;
 use App\Models\Message;
 use Illuminate\Support\Facades\Config;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Queue;
+
+use function Pest\Laravel\assertDatabaseHas;
 
 beforeEach(function (): void {
     Config::set('messages.max_batch_size', 30);
@@ -96,6 +101,35 @@ it('marks the chunk failed when the operator rejects it', function (): void {
         ->each->toBeNull();
 
     Queue::assertNotPushed(ReportNormalChunkStatusJob::class);
+});
+
+it('refunds the failed chunk', function (): void {
+    Config::set('billing.sms_price', 10);
+
+    $user = createUser(initialBalance: 100);
+
+    $batch = Batch::factory()
+        ->normal()
+        ->for($user)
+        ->has(Message::factory()->queued()->count(3)->for($user))
+        ->create();
+
+    Operator::fake()->asFailed(errorCode: '401', errorMessage: 'Error');
+
+    callSendNormalJob((string) $batch->getKey());
+
+    $chunkId = (string) Message::query()->whereNotNull('chunk_id')->value('chunk_id');
+
+    expect($user->account()->value('balance'))
+        ->toBe(130); // 100 + (3 * 10)
+
+    assertDatabaseHas(LedgerEntry::class, [
+        'user_id' => $user->getKey(),
+        'batch_id' => $batch->getKey(),
+        'chunk_id' => $chunkId,
+        'type' => LedgerType::Refund,
+        'amount' => 30,
+    ]);
 });
 
 it('marks the chunk unknown when the operator times out', function (): void {
@@ -218,5 +252,5 @@ function callSendNormalJob(string $batchId): void
 {
     $job = new SendNormalMessagesJob($batchId);
 
-    $job->handle();
+    $job->handle(resolve(RefundFailedChunkAction::class));
 }

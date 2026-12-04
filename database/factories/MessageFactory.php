@@ -54,4 +54,11 @@ final class MessageFactory extends Factory
             'sent_at' => null,
         ]);
     }
+
+    public function processing(): self
+    {
+        return $this->state([
+            'status' => SentStatus::Processing,
+        ]);
+    }
 }

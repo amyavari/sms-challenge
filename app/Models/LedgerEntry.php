@@ -14,6 +14,7 @@ use Override;
 /**
  * @property-read string $user_id
  * @property-read ?string $batch_id
+ * @property-read ?string $chunk_id
  * @property-read int $amount
  * @property-read LedgerType $type
  */

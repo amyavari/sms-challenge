@@ -8,4 +8,5 @@ enum LedgerType: string
 {
     case Charge = 'charge';
     case Deduction = 'deduction';
+    case Refund = 'refund';
 }

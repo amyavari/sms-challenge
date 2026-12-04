@@ -24,7 +24,8 @@ final class ReportNormalChunkStatusJob implements ShouldQueue
          * Planned workflow:
          * 1. Ask the operator for the chunk status: chunkStatus($chunkId).
          * 2. successful() === true  -> mark the chunk's messages as successful.
-         * 3. successful() === false -> mark them as failed with the operator error.
+         * 3. successful() === false -> refund the chunk through RefundFailedChunkAction
+         *    (marks them as failed with the operator error).
          * 4. If the operator never received the chunk, put its messages back to queued,
          *    remove chunk_ID for them and dispatch SendNormalMessagesJob for the batch again.
          */
