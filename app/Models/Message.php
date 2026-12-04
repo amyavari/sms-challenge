@@ -20,6 +20,7 @@ use Override;
  * @property-read SmsType $type
  * @property-read SentStatus $status
  * @property-read Carbon|null $sent_at
+ * @property-read Carbon|null $expires_at
  */
 final class Message extends Model
 {
@@ -49,6 +50,7 @@ final class Message extends Model
             'type' => SmsType::class,
             'status' => SentStatus::class,
             'sent_at' => 'datetime',
+            'expires_at' => 'datetime',
         ];
     }
 }
