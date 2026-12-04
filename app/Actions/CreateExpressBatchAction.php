@@ -25,20 +25,24 @@ final readonly class CreateExpressBatchAction
         return DB::transaction(function () use ($user, $data): string {
             $totalCost = config()->integer('billing.sms_price');
 
-            $batch = $user->batches()->create([
-                'reference' => $data->get('reference'),
-                'text' => $data->get('message'),
-                'type' => SmsType::Express,
-                'recipients_count' => 1,
-                'total_cost' => $totalCost,
-            ]);
-
-            $this->insertBatchMessages->handle(
-                $batch,
-                $this->normalizeRecipientToList($data),
-                SmsType::Express,
-                $this->resolveExpiresAt($data)
+            $batch = $user->batches()->createOrFirst(
+                ['reference' => $data->get('reference')],
+                [
+                    'text' => $data->get('message'),
+                    'type' => SmsType::Express,
+                    'recipients_count' => 1,
+                    'total_cost' => $totalCost,
+                ],
             );
+
+            if ($batch->wasRecentlyCreated) {
+                $this->insertBatchMessages->handle(
+                    $batch,
+                    $this->normalizeRecipientToList($data),
+                    SmsType::Express,
+                    $this->resolveExpiresAt($data)
+                );
+            }
 
             return $batch->getKey();
         });

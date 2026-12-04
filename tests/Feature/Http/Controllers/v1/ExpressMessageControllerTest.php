@@ -63,6 +63,129 @@ it('stores the message in the database', function (): void {
     assertDatabaseCount(Message::class, 1);
 });
 
+it('validates the message', function (mixed $message): void {
+    $user = createUser(initialBalance: 100);
+
+    $data = [
+        'message' => $message,
+        'recipient' => '09121234567',
+        'reference' => Str::random(),
+    ];
+
+    post(route('api.v1.express.store'), $data, authHeader($user))
+        ->assertUnprocessable()
+        ->assertJsonValidationErrors('message');
+})->with([
+    'missing' => ['message' => null],
+    'not a string' => ['message' => ['Express SMS message']],
+    'too long' => ['message' => Str::repeat('a', 71)],
+]);
+
+it('accepts a message with the maximum length', function (): void {
+    $user = createUser(initialBalance: 100);
+
+    post(route('api.v1.express.store'), expressPayload(message: Str::repeat('a', 70)), authHeader($user))
+        ->assertAccepted();
+
+    expect(Batch::query()->sole()->text)
+        ->toHaveLength(70);
+});
+
+it('validates the recipient', function (mixed $recipient): void {
+    $user = createUser(initialBalance: 100);
+
+    $data = [
+        'message' => 'Express SMS message',
+        'recipient' => $recipient,
+        'reference' => Str::random(),
+    ];
+
+    post(route('api.v1.express.store'), $data, authHeader($user))
+        ->assertUnprocessable()
+        ->assertJsonValidationErrors('recipient');
+})->with([
+    'missing' => ['recipient' => null],
+    'not a string' => ['recipient' => 9121234567],
+    'wrong prefix' => ['recipient' => '08121234567'],
+    'too short' => ['recipient' => '0912123456'],
+    'too long' => ['recipient' => '091212345678'],
+    'not numeric' => ['recipient' => '0912abc4567'],
+]);
+
+it('validates the reference', function (mixed $reference): void {
+    $user = createUser(initialBalance: 100);
+
+    $data = [
+        'message' => 'Express SMS message',
+        'recipient' => '09121234567',
+        'reference' => $reference,
+    ];
+
+    post(route('api.v1.express.store'), $data, authHeader($user))
+        ->assertUnprocessable()
+        ->assertJsonValidationErrors('reference');
+})->with([
+    'missing' => ['reference' => null],
+    'not a string' => ['reference' => ['reference']],
+]);
+
+it('returns the original batch for a duplicate reference of the same user', function (): void {
+    $user = createUser(initialBalance: 100);
+
+    $payload = expressPayload();
+
+    post(route('api.v1.express.store'), $payload, authHeader($user))
+        ->assertAccepted();
+
+    $batch = Batch::query()->sole();
+
+    post(route('api.v1.express.store'), $payload, authHeader($user))
+        ->assertAccepted()
+        ->assertJson(['batch_id' => $batch->getKey()]);
+
+    assertDatabaseCount(Batch::class, 1);
+    assertDatabaseCount(Message::class, 1);
+});
+
+it('allows the same reference for different users', function (): void {
+    $firstUser = createUser(initialBalance: 100);
+    $secondUser = createUser(initialBalance: 100);
+
+    $reference = Str::random();
+
+    post(route('api.v1.express.store'), expressPayload(reference: $reference), authHeader($firstUser))
+        ->assertAccepted();
+
+    post(route('api.v1.express.store'), expressPayload(reference: $reference), authHeader($secondUser))
+        ->assertAccepted();
+
+    assertDatabaseCount(Batch::class, 2);
+    assertDatabaseCount(Message::class, 2);
+
+    expect(Batch::query()->where('reference', $reference)->count())
+        ->toBe(2);
+});
+
+it('validates expires_at', function (mixed $expiresAt): void {
+    Date::setTestNow('2026-12-04 12:00:00');
+
+    $user = createUser(initialBalance: 100);
+
+    $data = [
+        ...expressPayload(),
+        'expires_at' => $expiresAt,
+    ];
+
+    post(route('api.v1.express.store'), $data, authHeader($user))
+        ->assertUnprocessable()
+        ->assertJsonValidationErrors('expires_at');
+})->with([
+    'in the past' => ['expiresAt' => '2026-12-04 11:59:59'],
+    'now' => ['expiresAt' => '2026-12-04 12:00:00'],
+    'not a date' => ['expiresAt' => 'not-a-date'],
+    'not a string' => ['expiresAt' => ['2026-12-04 12:03:00']],
+]);
+
 it('sets expires_at when the user provides it', function (): void {
     Date::setTestNow('2026-12-04 12:00:00');
 

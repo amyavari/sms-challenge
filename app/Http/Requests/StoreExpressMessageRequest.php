@@ -17,10 +17,10 @@ final class StoreExpressMessageRequest extends FormRequest
     public function rules(): array
     {
         return [
-            'message' => [],
-            'recipient' => [],
-            'reference' => [],
-            'expires_at' => [],
+            'message' => ['required', 'string', 'max:'.config()->integer('messages.max_text_length')],
+            'recipient' => ['required', 'string', 'numeric', 'regex:/^09\d{9}$/'],
+            'reference' => ['required', 'string'],
+            'expires_at' => ['nullable', 'date', 'after:now'],
         ];
     }
 }
