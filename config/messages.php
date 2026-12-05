@@ -14,4 +14,12 @@ return [
     'max_batch_size' => env('MESSAGES_MAX_BATCH_SIZE', 100),
 
     'report_delay_seconds' => env('MESSAGES_REPORT_DELAY_SECONDS', 30),
+
+    'express_batch_size' => env('MESSAGES_EXPRESS_BATCH_SIZE', 20),
+
+    // Seconds
+    'express_give_up_after' => env('MESSAGES_EXPRESS_GIVE_UP_AFTER', 120),
+
+    // Seconds
+    'express_unique_for' => env('MESSAGES_EXPRESS_UNIQUE_FOR', 30),
 ];

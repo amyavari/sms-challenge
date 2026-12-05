@@ -12,7 +12,7 @@ use Tests\Fixtures\FakeOperator;
 /**
  * @method static \App\Contracts\Operator driver(?string $driver = null) Get a driver instance
  * @method static \App\Contracts\Operator sendNormal(string $chunkId, array<string,string> $messages) Send a batch of normal SMS messages.
- * @method static \App\Contracts\Operator sendExpress(string $phone, string $message) Send a single express SMS.
+ * @method static \App\Contracts\Operator sendExpress(string $chunkId, array<string,string> $messages) Send a batch of express SMS messages.
  */
 final class Operator extends Facade
 {

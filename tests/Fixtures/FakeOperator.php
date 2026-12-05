@@ -26,6 +26,8 @@ final class FakeOperator implements Operator
 
     private string $calledMethod = '';
 
+    private int $calls = 0;
+
     /**
      * @var array<string,mixed>
      */
@@ -91,11 +93,20 @@ final class FakeOperator implements Operator
     }
 
     /**
+     * Number of send calls made to this fake.
+     */
+    public function calls(): int
+    {
+        return $this->calls;
+    }
+
+    /**
      * {@inheritdoc}
      */
     public function sendNormal(string $chunkId, array $messages): self
     {
         $this->calledMethod = 'normal';
+        $this->calls++;
         $this->receivedParameters = ['chunkId' => $chunkId, 'messages' => $messages];
 
         $this->sleepIfConfigured();
@@ -107,11 +118,14 @@ final class FakeOperator implements Operator
 
     /**
      * {@inheritdoc}
+     *
+     * @param  array<string, string>  $messages
      */
-    public function sendExpress(string $phone, string $message): self
+    public function sendExpress(string $chunkId, array $messages): self
     {
         $this->calledMethod = 'express';
-        $this->receivedParameters = ['phone' => $phone, 'message' => $message];
+        $this->calls++;
+        $this->receivedParameters = ['chunkId' => $chunkId, 'messages' => $messages];
 
         $this->sleepIfConfigured();
 

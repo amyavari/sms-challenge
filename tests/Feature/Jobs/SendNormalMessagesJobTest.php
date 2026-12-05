@@ -12,6 +12,7 @@ use App\Models\Batch;
 use App\Models\LedgerEntry;
 use App\Models\Message;
 use Illuminate\Support\Facades\Config;
+use Illuminate\Support\Facades\Date;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Queue;
 
@@ -172,7 +173,7 @@ it('logs warning when the operator times out', function (): void {
 it('dispatches one report job after the chunk becomes unknown', function (): void {
     Config::set('messages.report_delay_seconds', 30);
 
-    $this->freezeTime();
+    Date::setTestNow('2026-12-04 12:00:00');
 
     $batchId = createBatchMessages();
 
@@ -187,7 +188,7 @@ it('dispatches one report job after the chunk becomes unknown', function (): voi
         ReportNormalChunkStatusJob::class,
         fn (ReportNormalChunkStatusJob $job): bool => $job->chunkId === $chunkId
             && $job->batchId === $batchId
-            && $job->delay->getTimestamp() === now()->addSeconds(30)->getTimestamp(),
+            && $job->delay->getTimestamp() === 1796385630, // 2026-12-04 12:00:30
     );
 });
 

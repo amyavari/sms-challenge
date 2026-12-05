@@ -33,26 +33,16 @@ beforeEach(function (): void {
 it('receives messages', function (): void {
     $user = createUser(initialBalance: 100);
 
-    $data = [
-        'message' => 'Simple SMS message',
-        'recipients' => ['09121234567', '09131234568'],
-        'reference' => Str::random(),
-    ];
-
-    post(route('api.v1.normal.store'), $data, authHeader($user))
+    post(route('api.v1.normal.store'), normalPayload(), authHeader($user))
         ->assertAccepted();
 });
 
 it('stores batch in the database', function (): void {
     $user = createUser(initialBalance: 100);
 
-    $data = [
-        'message' => 'Simple SMS message',
-        'recipients' => ['09121234567', '09131234568'],
-        'reference' => $reference = Str::random(),
-    ];
+    $reference = Str::random();
 
-    post(route('api.v1.normal.store'), $data, authHeader($user));
+    post(route('api.v1.normal.store'), normalPayload(reference: $reference), authHeader($user));
 
     assertDatabaseHas(Batch::class, [
         'user_id' => $user->getKey(),
@@ -67,13 +57,7 @@ it('stores batch in the database', function (): void {
 it('stores each message per recipient in the database', function (): void {
     $user = createUser(initialBalance: 100);
 
-    $data = [
-        'message' => 'Simple SMS message',
-        'recipients' => ['09121234567', '09131234568'],
-        'reference' => Str::random(),
-    ];
-
-    post(route('api.v1.normal.store'), $data, authHeader($user));
+    post(route('api.v1.normal.store'), normalPayload(), authHeader($user));
 
     $batch = Batch::query()->sole();
 
@@ -109,13 +93,9 @@ it('stores messages in bulk', function (): void {
 
     $startedAt = hrtime(true);
 
-    $body = [
-        'message' => 'Bulk SMS message',
-        'recipients' => $recipients,
-        'reference' => Str::random(),
-    ];
+    $payload = normalPayload(recipients: $recipients);
 
-    post(route('api.v1.normal.store'), $body, authHeader($user));
+    post(route('api.v1.normal.store'), $payload, authHeader($user));
 
     $elapsedMs = (hrtime(true) - $startedAt) / 1_000_000;
 
@@ -132,13 +112,7 @@ it('stores messages in bulk', function (): void {
 it('charges user for their messages', function (): void {
     $user = createUser(initialBalance: 100);
 
-    $data = [
-        'message' => 'Simple SMS message',
-        'recipients' => ['09121234567', '09131234568'],
-        'reference' => Str::random(),
-    ];
-
-    post(route('api.v1.normal.store'), $data, authHeader($user));
+    post(route('api.v1.normal.store'), normalPayload(), authHeader($user));
 
     $batch = Batch::query()->sole();
 
@@ -164,13 +138,9 @@ it('charges user for their messages', function (): void {
 it('charges and stores only unique recipients', function (): void {
     $user = createUser(initialBalance: 100);
 
-    $data = [
-        'message' => 'Simple SMS message',
-        'recipients' => ['09121234567', '09131234568', '09121234567'],
-        'reference' => Str::random(),
-    ];
+    $payload = normalPayload(recipients: ['09121234567', '09131234568', '09121234567']);
 
-    post(route('api.v1.normal.store'), $data, authHeader($user));
+    post(route('api.v1.normal.store'), $payload, authHeader($user));
 
     $batch = Batch::query()->sole();
 
@@ -201,13 +171,9 @@ it('charges and stores only unique recipients', function (): void {
 it('returns the batch summary', function (): void {
     $user = createUser(initialBalance: 100);
 
-    $data = [
-        'message' => 'Simple SMS message',
-        'recipients' => ['09121234567', '09131234568', '09121234567'],
-        'reference' => Str::random(),
-    ];
+    $payload = normalPayload(recipients: ['09121234567', '09131234568', '09121234567']);
 
-    $response = post(route('api.v1.normal.store'), $data, authHeader($user))
+    $response = post(route('api.v1.normal.store'), $payload, authHeader($user))
         ->assertAccepted();
 
     $batch = Batch::query()->sole();
@@ -224,13 +190,7 @@ it('returns the batch summary', function (): void {
 it('rejects the request when the balance is insufficient', function (): void {
     $user = createUser(initialBalance: 10);
 
-    $data = [
-        'message' => 'Simple SMS message',
-        'recipients' => ['09121234567', '09131234568'],
-        'reference' => Str::random(),
-    ];
-
-    post(route('api.v1.normal.store'), $data, authHeader($user))
+    post(route('api.v1.normal.store'), normalPayload(), authHeader($user))
         ->assertPaymentRequired()
         ->assertJson(['message' => 'Insufficient balance.']);
 
@@ -247,13 +207,7 @@ it('rejects the request when the balance is insufficient', function (): void {
 it('uses the entire balance', function (): void {
     $user = createUser(initialBalance: 20);
 
-    $body = [
-        'message' => 'Simple SMS message',
-        'recipients' => ['09121234567', '09131234568'],
-        'reference' => Str::random(),
-    ];
-
-    post(route('api.v1.normal.store'), $body, authHeader($user))
+    post(route('api.v1.normal.store'), normalPayload(), authHeader($user))
         ->assertAccepted();
 
     assertDatabaseHas(Account::class, [
@@ -270,13 +224,9 @@ it('rejects more recipients than the configured limit', function (): void {
 
     $user = createUser(initialBalance: 100);
 
-    $data = [
-        'message' => 'Simple SMS message',
-        'recipients' => ['09121234567', '09131234568', '09141234569'],
-        'reference' => Str::random(),
-    ];
+    $payload = normalPayload(recipients: ['09121234567', '09131234568', '09141234569']);
 
-    post(route('api.v1.normal.store'), $data, authHeader($user))
+    post(route('api.v1.normal.store'), $payload, authHeader($user))
         ->assertUnprocessable()
         ->assertJsonValidationErrors('recipients');
 
@@ -286,13 +236,9 @@ it('rejects more recipients than the configured limit', function (): void {
 it('validates the message', function (mixed $message): void {
     $user = createUser(initialBalance: 100);
 
-    $data = [
-        'message' => $message,
-        'recipients' => ['09121234567'],
-        'reference' => Str::random(),
-    ];
+    $payload = [...normalPayload(), 'message' => $message];
 
-    post(route('api.v1.normal.store'), $data, authHeader($user))
+    post(route('api.v1.normal.store'), $payload, authHeader($user))
         ->assertUnprocessable()
         ->assertJsonValidationErrors('message');
 })->with([
@@ -304,26 +250,16 @@ it('validates the message', function (mixed $message): void {
 it('accepts a message with the maximum length', function (): void {
     $user = createUser(initialBalance: 100);
 
-    $data = [
-        'message' => Str::repeat('a', 70),
-        'recipients' => ['09121234567'],
-        'reference' => Str::random(),
-    ];
-
-    post(route('api.v1.normal.store'), $data, authHeader($user))
+    post(route('api.v1.normal.store'), normalPayload(Str::repeat('a', 70)), authHeader($user))
         ->assertAccepted();
 });
 
 it('validates that recipients is an array', function (mixed $recipients): void {
     $user = createUser(initialBalance: 100);
 
-    $data = [
-        'message' => 'Simple SMS message',
-        'recipients' => $recipients,
-        'reference' => Str::random(),
-    ];
+    $payload = [...normalPayload(), 'recipients' => $recipients];
 
-    post(route('api.v1.normal.store'), $data, authHeader($user))
+    post(route('api.v1.normal.store'), $payload, authHeader($user))
         ->assertUnprocessable()
         ->assertJsonValidationErrors('recipients');
 })->with([
@@ -335,13 +271,9 @@ it('validates that recipients is an array', function (mixed $recipients): void {
 it('validates each recipient', function (mixed $recipient): void {
     $user = createUser(initialBalance: 100);
 
-    $data = [
-        'message' => 'Simple SMS message',
-        'recipients' => [$recipient],
-        'reference' => Str::random(),
-    ];
+    $payload = [...normalPayload(), 'recipients' => [$recipient]];
 
-    post(route('api.v1.normal.store'), $data, authHeader($user))
+    post(route('api.v1.normal.store'), $payload, authHeader($user))
         ->assertUnprocessable()
         ->assertJsonValidationErrors('recipients.0');
 })->with([
@@ -356,13 +288,9 @@ it('validates each recipient', function (mixed $recipient): void {
 it('validates the reference', function (mixed $reference): void {
     $user = createUser(initialBalance: 100);
 
-    $data = [
-        'message' => 'Simple SMS message',
-        'recipients' => ['09121234567'],
-        'reference' => $reference,
-    ];
+    $payload = [...normalPayload(), 'reference' => $reference];
 
-    post(route('api.v1.normal.store'), $data, authHeader($user))
+    post(route('api.v1.normal.store'), $payload, authHeader($user))
         ->assertUnprocessable()
         ->assertJsonValidationErrors('reference');
 })->with([
@@ -373,18 +301,14 @@ it('validates the reference', function (mixed $reference): void {
 it('returns the original batch for a duplicate reference of the same user', function (): void {
     $user = createUser(initialBalance: 100);
 
-    $data = [
-        'message' => 'Simple SMS message',
-        'recipients' => ['09121234567'],
-        'reference' => Str::random(),
-    ];
+    $payload = normalPayload(recipients: ['09121234567']);
 
-    post(route('api.v1.normal.store'), $data, authHeader($user))
+    post(route('api.v1.normal.store'), $payload, authHeader($user))
         ->assertAccepted();
 
     $batch = Batch::query()->sole();
 
-    post(route('api.v1.normal.store'), $data, authHeader($user))
+    post(route('api.v1.normal.store'), $payload, authHeader($user))
         ->assertAccepted()
         ->assertJson(['batch_id' => $batch->getKey()]);
 
@@ -398,21 +322,15 @@ it('returns the original batch for a duplicate reference of the same user', func
 });
 
 it('allows the same reference for different users', function (): void {
-    Queue::fake();
-
     $firstUser = createUser(initialBalance: 100);
     $secondUser = createUser(initialBalance: 100);
 
-    $data = [
-        'message' => 'Simple SMS message',
-        'recipients' => ['09121234567'],
-        'reference' => Str::random(),
-    ];
+    $payload = normalPayload(recipients: ['09121234567']);
 
-    post(route('api.v1.normal.store'), $data, authHeader($firstUser))
+    post(route('api.v1.normal.store'), $payload, authHeader($firstUser))
         ->assertAccepted();
 
-    post(route('api.v1.normal.store'), $data, authHeader($secondUser))
+    post(route('api.v1.normal.store'), $payload, authHeader($secondUser))
         ->assertAccepted();
 
     assertDatabaseCount(Batch::class, 2);
@@ -420,17 +338,9 @@ it('allows the same reference for different users', function (): void {
 });
 
 it('dispatches the normal SMS job with the batch', function (): void {
-    Queue::fake();
-
     $user = createUser(initialBalance: 100);
 
-    $data = [
-        'message' => 'Simple SMS message',
-        'recipients' => ['09121234567', '09131234568'],
-        'reference' => Str::random(),
-    ];
-
-    post(route('api.v1.normal.store'), $data, authHeader($user))
+    post(route('api.v1.normal.store'), normalPayload(), authHeader($user))
         ->assertAccepted();
 
     $batch = Batch::query()->sole();
@@ -443,8 +353,6 @@ it('dispatches the normal SMS job with the batch', function (): void {
 });
 
 it('dispatches only one starting job for a large batch', function (): void {
-    Queue::fake();
-
     Config::set('messages.insert_chunk_size', 200);
 
     $user = createUser(initialBalance: 100_000);
@@ -453,50 +361,32 @@ it('dispatches only one starting job for a large batch', function (): void {
         ->map(fn (int $number): string => '0912'.Str::padLeft((string) $number, 7, '0'))
         ->all();
 
-    $data = [
-        'message' => 'Bulk SMS message',
-        'recipients' => $recipients,
-        'reference' => Str::random(),
-    ];
+    $payload = normalPayload(recipients: $recipients);
 
-    post(route('api.v1.normal.store'), $data, authHeader($user))
+    post(route('api.v1.normal.store'), $payload, authHeader($user))
         ->assertAccepted();
 
     Queue::assertPushedOnce(SendNormalMessagesJob::class);
 });
 
 it('dispatches only one normal SMS job for a duplicate reference', function (): void {
-    Queue::fake();
-
     $user = createUser(initialBalance: 100);
 
-    $data = [
-        'message' => 'Simple SMS message',
-        'recipients' => ['09121234567', '09131234568'],
-        'reference' => Str::random(),
-    ];
+    $payload = normalPayload();
 
-    post(route('api.v1.normal.store'), $data, authHeader($user))
+    post(route('api.v1.normal.store'), $payload, authHeader($user))
         ->assertAccepted();
 
-    post(route('api.v1.normal.store'), $data, authHeader($user))
+    post(route('api.v1.normal.store'), $payload, authHeader($user))
         ->assertAccepted();
 
     Queue::assertPushedOnce(SendNormalMessagesJob::class);
 });
 
 it('does not dispatch a normal SMS job when the balance is insufficient', function (): void {
-    Queue::fake();
-
     $user = createUser(initialBalance: 0);
 
-    $data = [
-        'message' => 'Simple SMS message',
-        'recipients' => ['09121234567', '09131234568'],
-        'reference' => Str::random(),
-    ];
-
-    post(route('api.v1.normal.store'), $data, authHeader($user))
+    post(route('api.v1.normal.store'), normalPayload(), authHeader($user))
         ->assertPaymentRequired();
 
     Queue::assertNothingPushed();
@@ -505,3 +395,19 @@ it('does not dispatch a normal SMS job when the balance is insufficient', functi
 // --------------
 // Helpers
 // --------------
+
+/**
+ * @param  array<string>  $recipients
+ * @return array{message: string, recipients: array<string>, reference: string}
+ */
+function normalPayload(
+    string $message = 'Simple SMS message',
+    array $recipients = ['09121234567', '09131234568'],
+    ?string $reference = null,
+): array {
+    return [
+        'message' => $message,
+        'recipients' => $recipients,
+        'reference' => $reference ?? Str::random(),
+    ];
+}
