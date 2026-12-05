@@ -30,8 +30,20 @@ return new class extends Migration
             $table->timestamps();
 
             $table->primary(['id', 'created_at']);
+
+            $table->index(['batch_id', 'created_at', 'id']);
+            $table->index(['batch_id', 'status', 'id']);
+            $table->index(['type', 'status', 'created_at', 'id']);
+            $table->index('chunk_id');
         });
 
-        DB::statement("SELECT create_hypertable('messages', 'created_at', chunk_time_interval => INTERVAL '1 day')");
+        DB::statement("
+            SELECT create_hypertable(
+                'messages',
+                'created_at',
+                chunk_time_interval => INTERVAL '1 day',
+                create_default_indexes => false
+            )
+        ");
     }
 };

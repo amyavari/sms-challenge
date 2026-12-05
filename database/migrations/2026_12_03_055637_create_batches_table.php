@@ -24,6 +24,7 @@ return new class extends Migration
             $table->timestamps();
 
             $table->unique(['user_id', 'reference']);
+            $table->index(['user_id', 'created_at', 'id']);
         });
     }
 };

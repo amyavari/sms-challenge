@@ -15,6 +15,7 @@ return new class extends Migration
     {
         Schema::table('ledger_entries', function (Blueprint $table): void {
             $table->foreignUuid('batch_id')->nullable()->constrained();
+            $table->unique(['batch_id', 'chunk_id', 'type']);
         });
     }
 };
