@@ -1,0 +1,60 @@
+@startuml 03-seq-post-otp
+title Express SMS: POST /v1/express
+autonumber
+actor Customer as C
+participant "API" as API
+database "PostgreSQL" as DB
+queue "Redis" as R
+participant "Express send job" as J
+participant "Provider A" as PA
+participant "Provider B" as PB
+
+C -> API : new express message\n(X-User-Id, message, recipient, reference, expires_at)
+group Accept the batch in one transaction
+  API -> DB : store the batch, charge the account,\nstore the message as queued
+end
+API -> R : queue the express job after commit
+API --> C : 202 with the batch id
+
+== Express sending ==
+
+R -> J : run the express job
+J -> DB : claim the next chunk (queued to processing)
+J -> R : queue the next chunk if more are waiting
+J -> R : reserve provider capacity (planned)\n(see provider capacity)
+
+alt message already expired
+  J -> DB : mark failed (expired)
+  J -> DB : refund (see unknown outcome and refund)
+else message is still valid
+  loop until a provider accepts or no untried provider is left
+    J -> R : read provider latency
+    J -> J : choose an untried provider\n(faster providers are more likely)
+    J -> PA : send the message (with strict timeout)
+    alt accepted
+      PA --> J : success
+      J -> R : record success and latency
+      J -> DB : mark the message successful
+      J -> J : stop
+    else failure or timeout
+      J -> R : record failure and timeout latency
+      alt message expired meanwhile
+        J -> J : give up (expired)
+      else still valid
+        J -> J : try the next provider
+      end
+    end
+  end
+
+  alt no provider accepted
+    J -> DB : mark failed (expired, last reason, or unavailable)
+    J -> DB : refund (see unknown outcome and refund)
+  end
+end
+
+note over J
+  Each job claims one chunk and queues the next one.
+  A lost express is unacceptable; a duplicate express is acceptable.
+  The deadline is a target and a measured metric.
+end note
+@enduml

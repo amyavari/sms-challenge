@@ -1,0 +1,62 @@
+@startuml 06-data-model
+title Data model
+hide circle
+skinparam linetype ortho
+
+entity "users" as users {
+  * id
+}
+
+entity "accounts" as accounts {
+  * id
+  --
+  * user_id
+  * balance
+}
+
+entity "batches" as batches {
+  * id
+  --
+  * user_id
+  * reference
+  * type : normal or express
+  * text
+  * recipients_count
+  * total_cost
+}
+
+entity "messages" as messages {
+  * id
+  * created_at
+  --
+  * batch_id
+  * user_id
+  * recipient
+  * type : normal or express
+  * status : queued / processing / successful / failed / unknown
+  chunk_id
+  failed_reason
+  sent_at
+  expires_at
+}
+
+entity "ledger_entries" as ledger_entries {
+  * id
+  --
+  * user_id
+  * type : charge / deduction / refund
+  * amount
+  batch_id
+  chunk_id
+}
+
+users ||--|| accounts
+users ||--o{ batches
+users ||--o{ ledger_entries
+batches ||--o{ messages
+batches ||--o{ ledger_entries
+
+note right of messages
+  TimescaleDB hypertable, partitioned by created_at.
+end note
+@enduml

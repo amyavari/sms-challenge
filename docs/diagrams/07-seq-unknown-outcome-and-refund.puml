@@ -1,0 +1,39 @@
+@startuml 07-seq-unknown-outcome-and-refund
+title Normal SMS: unknown outcome and refund
+autonumber
+participant "Normal send job" as J
+participant "Status report job" as RJ
+database "PostgreSQL" as DB
+queue "Redis" as R
+participant "SMS operator" as OP
+
+J -> OP : send the chunk
+OP --> J : timeout
+J -> DB : mark the chunk unknown
+J -> R : schedule the status report
+
+R -> RJ : run the status report
+RJ -> OP : ask for the chunk status
+alt provider answers
+  OP --> RJ : per-chunk status
+  RJ -> DB : mark messages successful or failed
+else provider does not answer
+  RJ -> DB : assume not sent, mark messages failed
+end
+
+group Refund in one transaction
+  RJ -> DB : start transaction
+  RJ -> DB : fail only messages still processing
+  RJ -> DB : credit back only the messages that changed
+  RJ -> DB : record one refund entry
+  RJ -> DB : commit
+end
+
+note over RJ, DB
+  Messages are refunded at most once, even if the
+  report job runs twice.
+  Balance always equals charges - deductions + refunds.
+  A rare free message is accepted when an unknown
+  outcome turns out to have been sent.
+end note
+@enduml

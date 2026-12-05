@@ -1,0 +1,25 @@
+@startuml 05-message-state-machine
+title Message status
+hide empty description
+
+[*] --> queued : batch accepted and charged
+queued --> processing : worker claims the message
+processing --> queued : sweeper recovers a stuck message (planned)
+processing --> successful : provider accepts
+processing --> failed : provider rejects the message
+processing --> failed : express message expires
+processing --> unknown : normal call times out
+unknown --> successful : status check confirms it was sent
+unknown --> failed : status check cannot confirm it was sent
+successful --> [*]
+failed --> [*] : refunded exactly once
+
+note right of successful
+  Successful means the provider accepted the message.
+  Delivery receipts are not implemented.
+end note
+
+note right of failed
+  Failed messages are refunded exactly once.
+end note
+@enduml

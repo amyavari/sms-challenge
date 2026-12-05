@@ -1,0 +1,37 @@
+@startuml 04-balance-atomic-update
+title Accepting a batch: all-or-nothing balance deduction
+start
+
+:Normalize and deduplicate recipients;
+:Calculate the total cost;
+:Start transaction;
+:Find or create the batch by reference;
+
+if (Reference already used?) then (yes)
+  :Roll back;
+  :Return 202 with the existing batch;
+  stop
+else (no)
+endif
+
+:Deduct the cost only if the balance covers it;
+
+if (Balance too low?) then (yes)
+  :Roll back (no batch, no messages);
+  :Return 402 insufficient balance;
+  stop
+else (no)
+endif
+
+:Record the deduction;
+:Store all messages as queued;
+:Commit;
+:Queue the send job after commit;
+:Return 202 with the batch summary;
+stop
+
+note right
+  The balance can never go negative.
+  A batch is accepted either completely or not at all.
+end note
+@enduml
