@@ -1,0 +1,63 @@
+@startuml 02-seq-post-text
+title Normal SMS: POST /v1/normal
+autonumber
+actor Customer as C
+participant "API" as API
+database "PostgreSQL" as DB
+queue "Redis" as R
+participant "Normal send job" as J
+participant "SMS operator" as OP
+
+C -> API : new batch\n(X-User-Id, message, recipients, reference)
+API -> API : normalize recipients,\nremove duplicates, calculate cost
+
+group Accept the batch in one transaction
+  API -> DB : start transaction
+  API -> DB : find or create the batch by reference
+  alt reference already used
+    DB --> API : existing batch
+    API -> DB : roll back
+    API --> C : 202 with the original batch
+  else new reference
+    API -> DB : deduct the cost only if the balance covers it
+    alt balance too low
+      API -> DB : roll back
+      API --> C : 402 insufficient balance
+    else balance charged
+      API -> DB : record the deduction
+      API -> DB : store the messages as queued
+      API -> DB : commit
+      API -> R : queue the send job after commit
+      API --> C : 202 with the batch summary
+    end
+  end
+end
+
+== Sending (asynchronous) ==
+
+loop while the batch has queued messages
+  R -> J : run the send job
+  J -> R : reserve provider capacity (planned)
+  alt provider is busy
+    J -> R : release and retry later
+  else capacity available
+    J -> DB : claim the next chunk\n(queued to processing)
+    J -> OP : send the chunk
+    alt operator accepts the chunk
+      J -> DB : mark the chunk successful
+    else operator rejects the chunk
+      J -> DB : mark the chunk failed
+      J -> DB : refund the whole chunk\n(see unknown outcome and refund)
+    else timeout
+      J -> DB : mark the chunk unknown
+      J -> R : schedule a status check\n(see unknown outcome and refund)
+    end
+    J -> R : queue the next chunk
+  end
+end
+
+note over J, R
+  Big batches are sent chunk by chunk, so a large
+  sender cannot block smaller ones.
+end note
+@enduml

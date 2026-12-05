@@ -1,0 +1,41 @@
+@startuml 08-provider-rate-limiter
+title Provider rate limiting: express reservation (planned)
+start
+
+:Job wants to call a provider;
+
+if (Job type?) then (express)
+  if (Provider has free capacity?) then (yes)
+    :Reserve capacity;
+    :Call the provider;
+    stop
+  else (no)
+    :Treat as a failed call;
+    :Try the next provider;
+    if (All providers are busy or failing?) then (yes)
+      :Retry after a short delay;
+      :Give up when the express deadline passes;
+    else (no)
+    endif
+    stop
+  endif
+else (normal)
+  if (Normal share and total capacity available?) then (yes)
+    :Reserve normal capacity;
+    :Call the provider;
+    stop
+  else (no)
+    :Retry later with backoff;
+    :Give up after a maximum wait;
+    stop
+  endif
+endif
+
+note right
+  Planned design; not implemented yet.
+  A shared total counter keeps the two limits from
+  exceeding the provider's real capacity.
+  Trade-off: reserved express capacity stays idle
+  when there is no express traffic.
+end note
+@enduml
