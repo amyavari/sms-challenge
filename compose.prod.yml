@@ -9,6 +9,7 @@ x-environment: &environment
   DB_USERNAME: db-user
   DB_DATABASE: db-name
   DB_PASSWORD_FILE: /run/secrets/db_pass
+  REDIS_HOST: redis
 x-secrets: &secrets
   - app_key
   - db_pass
@@ -150,6 +151,25 @@ services:
     secrets:
       - db_pass
 
+  redis:
+    image: redis:8.12.1-trixie
+    volumes:
+      - redis_data:/data
+    healthcheck:
+      test: ["CMD-SHELL", "redis-cli ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+    deploy:
+      replicas: 1
+      restart_policy:
+        condition: any
+        delay: 5s
+        max_attempts: 0
+    networks:
+      - net
+
 secrets:
   app_key:
     external: true
@@ -159,6 +179,7 @@ secrets:
 volumes:
   storage:
   db_data:
+  redis_data:
 
 networks:
   net:
