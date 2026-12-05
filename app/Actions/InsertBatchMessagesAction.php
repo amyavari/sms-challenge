@@ -11,6 +11,7 @@ use App\Models\Message;
 use Carbon\CarbonInterface;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
+use LogicException;
 
 final readonly class InsertBatchMessagesAction
 {
@@ -20,7 +21,10 @@ final readonly class InsertBatchMessagesAction
     public function handle(Batch $batch, array $recipients, SmsType $type, ?CarbonInterface $expiresAt = null): void
     {
         DB::transaction(function () use ($batch, $recipients, $type, $expiresAt): void {
-            $now = $batch->created_at ?? now();
+            $createdAt = $batch->created_at;
+
+            throw_unless($createdAt instanceof CarbonInterface, LogicException::class, 'Cannot insert batch messages without the batch created_at timestamp.');
+
             $chunkSize = config()->integer('messages.insert_chunk_size');
             $table = Message::query()->getModel()->getTable();
 
@@ -34,8 +38,8 @@ final readonly class InsertBatchMessagesAction
                         'type' => $type->value,
                         'status' => SentStatus::Queued->value,
                         'expires_at' => $expiresAt,
-                        'created_at' => $now,
-                        'updated_at' => $now,
+                        'created_at' => $createdAt,
+                        'updated_at' => $createdAt,
                     ])->all()
                 ));
         });
