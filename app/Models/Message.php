@@ -19,6 +19,7 @@ use Override;
  * @property-read string $recipient
  * @property-read SmsType $type
  * @property-read SentStatus $status
+ * @property-read string|null $failed_reason
  * @property-read Carbon|null $sent_at
  * @property-read Carbon|null $expires_at
  */

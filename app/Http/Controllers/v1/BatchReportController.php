@@ -46,22 +46,6 @@ final class BatchReportController extends Controller
             ]);
     }
 
-    private function perPage(Request $request): int
-    {
-        $default = config()->integer('reports.default_per_page');
-        $max = config()->integer('reports.max_per_page');
-
-        $requested = $request->input('per_page');
-
-        if (! is_numeric($requested)) {
-            return $default;
-        }
-
-        $requested = (int) $requested;
-
-        return $requested > 0 ? min($requested, $max) : $default;
-    }
-
     /**
      * @return array<string, int>
      */

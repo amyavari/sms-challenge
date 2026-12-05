@@ -49,6 +49,7 @@ final class BatchResource extends JsonApiResource
 
         return [
             'self' => route('api.v1.batches.show', $batch),
+            'messages' => route('api.v1.batches.messages.index', $batch),
         ];
     }
 }
