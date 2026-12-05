@@ -162,6 +162,21 @@ it('marks the chunk successful and sets sent_at', function (): void {
         ->chunk_id->not->toBeNull();
 });
 
+it('sets sent_at to the delivery time on success for SLA tracking', function (): void {
+    Date::setTestNow('2026-12-04 12:00:00');
+
+    $message = queueExpressMessage(createExpressBatch());
+
+    Operator::fake('provider-a')->latency(ms: 3000);
+
+    callSendExpressJob();
+
+    $message->refresh();
+
+    expect($message->sent_at?->toDateTimeString())
+        ->toBe('2026-12-04 12:00:03');
+});
+
 it('marks the chunk failed when the only provider rejects', function (): void {
     $message = queueExpressMessage(createExpressBatch());
 

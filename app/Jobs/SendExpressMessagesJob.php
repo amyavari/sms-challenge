@@ -245,6 +245,7 @@ final class SendExpressMessagesJob implements ShouldBeUniqueUntilProcessing, Sho
             ->update([
                 'status' => SentStatus::Successful,
                 'failed_reason' => null,
+                'sent_at' => now(),
             ]);
     }
 
