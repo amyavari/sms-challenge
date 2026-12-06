@@ -11,6 +11,7 @@ use App\Models\Batch;
 use App\Models\LedgerEntry;
 use App\Models\Message;
 use Illuminate\Database\Events\QueryExecuted;
+use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\Config;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Queue;
@@ -84,9 +85,10 @@ it('stores messages in bulk', function (): void {
     $user = createUser(initialBalance: 100_000);
 
     // 1_000 messages as test
-    $recipients = collect(range(1, 1_000))
-        ->map(fn (int $number): string => '0912'.Str::padLeft((string) $number, 7, '0'))
-        ->all();
+    $recipients = Arr::map(
+        range(1, 1_000),
+        fn (int $number): string => '0912'.Str::padLeft((string) $number, 7, '0'),
+    );
 
     $queries = collect();
     DB::listen(fn (QueryExecuted $query) => $queries->push($query->sql));
@@ -357,9 +359,10 @@ it('dispatches only one starting job for a large batch', function (): void {
 
     $user = createUser(initialBalance: 100_000);
 
-    $recipients = collect(range(1, 1_000))
-        ->map(fn (int $number): string => '0912'.Str::padLeft((string) $number, 7, '0'))
-        ->all();
+    $recipients = Arr::map(
+        range(1, 1_000),
+        fn (int $number): string => '0912'.Str::padLeft((string) $number, 7, '0'),
+    );
 
     $payload = normalPayload(recipients: $recipients);
 

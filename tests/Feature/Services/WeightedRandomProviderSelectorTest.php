@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 use App\Services\ProviderLatencyTracker;
 use App\Services\WeightedRandomProviderSelector;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Config;
 use Random\Engine\Mt19937;
 use Random\Randomizer;
@@ -112,17 +113,13 @@ function makeWeightedSelector(array $providers, int $seed = 42, ?ProviderLatency
  */
 function countProviderSelections(WeightedRandomProviderSelector $selector, int $times): array
 {
-    $counts = [];
-
-    for ($index = 0; $index < $times; $index++) {
+    return Collection::times($times, function () use ($selector): string {
         $provider = $selector->select();
 
         throw_if($provider === null, RuntimeException::class, 'The selector returned no provider.');
 
-        $counts[$provider] = ($counts[$provider] ?? 0) + 1;
-    }
-
-    return $counts;
+        return $provider;
+    })->countBy()->all();
 }
 
 /**

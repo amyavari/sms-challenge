@@ -11,6 +11,7 @@ use App\Models\Batch;
 use App\Models\Message;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
+use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\DB;
 use Symfony\Component\HttpFoundation\Response;
 
@@ -58,10 +59,11 @@ final class BatchReportController extends Controller
             ->groupBy('status')
             ->pluck('total', 'status');
 
-        return collect(SentStatus::cases())
-            ->mapWithKeys(fn (SentStatus $status): array => [
+        return Arr::mapWithKeys(
+            SentStatus::cases(),
+            fn (SentStatus $status): array => [
                 $status->value => (int) $rawCounts->get($status->value, 0),
-            ])
-            ->all();
+            ],
+        );
     }
 }

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Services;
 
 use App\Contracts\ProviderSelector;
+use Illuminate\Support\Arr;
 use Illuminate\Support\Collection;
 use Random\Randomizer;
 
@@ -55,13 +56,10 @@ final readonly class WeightedRandomProviderSelector implements ProviderSelector
      */
     private function weights(array $providers): array
     {
-        $weights = [];
-
-        foreach ($providers as $provider) {
-            $weights[$provider] = $this->calculateWeight($provider);
-        }
-
-        return $weights;
+        return Arr::mapWithKeys(
+            $providers,
+            fn (string $provider): array => [$provider => $this->calculateWeight($provider)],
+        );
     }
 
     private function calculateWeight(string $provider): float

@@ -5,11 +5,10 @@ declare(strict_types=1);
 use App\Enums\SentStatus;
 use App\Models\Batch;
 use App\Models\Message;
+use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\Config;
 use Illuminate\Support\Facades\Date;
 use Illuminate\Support\Str;
-use Illuminate\Testing\TestResponse;
-use Symfony\Component\HttpFoundation\Response;
 
 use function Pest\Laravel\getJson;
 
@@ -34,7 +33,8 @@ it('returns only the current user batches', function (): void {
     $response = getJson(route('api.v1.batches.index'), authHeader($user))
         ->assertOk();
 
-    expect(batchReportDataIds($response))
+    $batchIds = Arr::pluck($response->json('data'), 'id');
+    expect($batchIds)
         ->toEqualCanonicalizing([$first->getKey(), $second->getKey()]);
 
     $response->assertJsonMissing(['id' => $foreign->getKey()]);
@@ -102,7 +102,8 @@ it('orders batches newest first', function (): void {
 
     $response = getJson(route('api.v1.batches.index'), authHeader($user))->assertOk();
 
-    expect(batchReportDataIds($response))
+    $batchIds = Arr::pluck($response->json('data'), 'id');
+    expect($batchIds)
         ->toBe([$newest->getKey(), $middle->getKey(), $oldest->getKey()]);
 });
 
@@ -333,24 +334,3 @@ it('returns zero counts for a batch with no messages', function (): void {
         ->assertJsonPath('meta.summary.status_counts.failed', 0)
         ->assertJsonPath('meta.summary.status_counts.unknown', 0);
 });
-
-// --------------
-// Helpers
-// --------------
-/**
- * @param  TestResponse<Response>  $response
- * @return array<int, string>
- */
-function batchReportDataIds(TestResponse $response): array
-{
-    /** @var array<int, array{id: string}> $data */
-    $data = $response->json('data');
-
-    $ids = [];
-
-    foreach ($data as $item) {
-        $ids[] = $item['id'];
-    }
-
-    return $ids;
-}
