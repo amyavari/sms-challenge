@@ -6,11 +6,10 @@ use App\Enums\SentStatus;
 use App\Enums\SmsType;
 use App\Models\Batch;
 use App\Models\Message;
+use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\Config;
 use Illuminate\Support\Facades\Date;
 use Illuminate\Support\Str;
-use Illuminate\Testing\TestResponse;
-use Symfony\Component\HttpFoundation\Response;
 
 use function Pest\Laravel\getJson;
 
@@ -36,7 +35,8 @@ it('returns only messages of the requested batch', function (): void {
     $response = getJson(route('api.v1.batches.messages.index', $batch), authHeader($user))
         ->assertOk();
 
-    expect(messageReportDataIds($response))
+    $messageIds = Arr::pluck($response->json('data'), 'id');
+    expect($messageIds)
         ->toEqualCanonicalizing([(string) $first->getKey(), (string) $second->getKey()]);
 
     $response
@@ -71,7 +71,8 @@ it('orders messages oldest first', function (): void {
     $response = getJson(route('api.v1.batches.messages.index', $batch), authHeader($user))
         ->assertOk();
 
-    expect(messageReportDataIds($response))
+    $messageIds = Arr::pluck($response->json('data'), 'id');
+    expect($messageIds)
         ->toBe([
             (string) $oldest->getKey(),
             (string) $middle->getKey(),
@@ -247,25 +248,3 @@ it('rejects a request without a user header', function (): void {
     getJson(route('api.v1.batches.messages.index', $batch))
         ->assertUnauthorized();
 });
-
-// --------------
-// Helpers
-// --------------
-
-/**
- * @param  TestResponse<Response>  $response
- * @return array<int, string>
- */
-function messageReportDataIds(TestResponse $response): array
-{
-    /** @var array<int, array{id: string}> $data */
-    $data = $response->json('data');
-
-    $ids = [];
-
-    foreach ($data as $item) {
-        $ids[] = $item['id'];
-    }
-
-    return $ids;
-}
