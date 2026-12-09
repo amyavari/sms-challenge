@@ -89,7 +89,7 @@ it('returns a JSON:API collection with message attributes', function (): void {
     ]);
 
     $message = Message::factory()->for($batch)->for($user)->create([
-        'recipient' => '09121234567',
+        'recipient' => '09120000001',
         'type' => SmsType::Normal,
         'status' => SentStatus::Failed,
         'failed_reason' => 'operator timeout',
@@ -103,7 +103,7 @@ it('returns a JSON:API collection with message attributes', function (): void {
         ->assertOk()
         ->assertJsonPath('data.0.type', 'messages')
         ->assertJsonPath('data.0.id', (string) $message->getKey())
-        ->assertJsonPath('data.0.attributes.recipient', '09121234567')
+        ->assertJsonPath('data.0.attributes.recipient', '09120000001')
         ->assertJsonPath('data.0.attributes.type', 'normal')
         ->assertJsonPath('data.0.attributes.status', 'failed')
         ->assertJsonPath('data.0.attributes.failed_reason', 'operator timeout')

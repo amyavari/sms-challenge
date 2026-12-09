@@ -22,7 +22,7 @@ it('stamps messages with the exact batch created_at so reports select the same T
     $action = new InsertBatchMessagesAction;
     $action->handle(
         $batch,
-        ['09121234567', '09131234568'],
+        ['09120000009', '09120000008'],
         $type,
         $expiresAt === null ? null : Date::parse($expiresAt),
     );

@@ -792,7 +792,7 @@ function createExpressBatch(string $text = 'Express message', ?User $user = null
 
 function queueExpressMessage(
     Batch $batch,
-    string $recipient = '09121234567',
+    string $recipient = '09120000009',
     ?CarbonInterface $createdAt = null,
     ?CarbonInterface $expiresAt = null,
 ): Message {
