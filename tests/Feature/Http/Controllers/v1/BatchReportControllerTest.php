@@ -2,7 +2,6 @@
 
 declare(strict_types=1);
 
-use App\Enums\SentStatus;
 use App\Models\Batch;
 use App\Models\Message;
 use Illuminate\Support\Arr;
@@ -283,11 +282,11 @@ it('returns status counts for every status including zeros', function (): void {
 
     $batch = Batch::factory()->for($user)->create();
 
-    Message::factory()->for($batch)->for($user)->count(2)->queued()->create();
-    Message::factory()->for($batch)->for($user)->count(1)->processing()->create();
-    Message::factory()->for($batch)->for($user)->count(3)->state(['status' => SentStatus::Successful])->create();
-    Message::factory()->for($batch)->for($user)->count(1)->state(['status' => SentStatus::Failed])->create();
-    Message::factory()->for($batch)->for($user)->count(1)->state(['status' => SentStatus::Unknown])->create();
+    Message::factory()->for($batch)->for($user)->count(2)->queued()->atBatchTime($batch)->create();
+    Message::factory()->for($batch)->for($user)->count(1)->processing()->atBatchTime($batch)->create();
+    Message::factory()->for($batch)->for($user)->count(3)->successful()->atBatchTime($batch)->create();
+    Message::factory()->for($batch)->for($user)->count(1)->failed()->atBatchTime($batch)->create();
+    Message::factory()->for($batch)->for($user)->count(1)->unknown()->atBatchTime($batch)->create();
 
     getJson(route('api.v1.batches.show', $batch), authHeader($user))
         ->assertOk()
@@ -307,13 +306,13 @@ it('counts only messages of the requested batch and user', function (): void {
     $foreignBatch = Batch::factory()->for($otherUser)->create();
 
     Message::factory()->for($batch)->for($user)->count(2)
-        ->state(['status' => SentStatus::Successful])->create();
+        ->successful()->atBatchTime($batch)->create();
 
     Message::factory()->for($otherBatch)->for($user)->count(5)
-        ->state(['status' => SentStatus::Successful])->create();
+        ->successful()->atBatchTime($otherBatch)->create();
 
     Message::factory()->for($foreignBatch)->for($otherUser)->count(7)
-        ->state(['status' => SentStatus::Successful])->create();
+        ->successful()->atBatchTime($foreignBatch)->create();
 
     getJson(route('api.v1.batches.show', $batch), authHeader($user))
         ->assertOk()

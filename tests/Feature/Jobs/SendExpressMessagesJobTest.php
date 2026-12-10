@@ -693,6 +693,31 @@ it('uses EWMA and weighted random to select the fastest provider', function (): 
         ->calls()->toBeGreaterThan($providerB->calls() * 2);
 });
 
+it('does not claim messages older than the express lookback window', function (): void {
+    Config::set('messages.express_lookback_seconds', 3_600);
+
+    Date::setTestNow('2026-12-04 12:00:00');
+
+    $batch = createExpressBatch();
+    $stale = queueExpressMessage(
+        $batch,
+        '09120000001',
+        createdAt: now()->subHours(2),
+        expiresAt: now()->addMinute(),
+    );
+
+    $operator = Operator::fake('provider-a');
+
+    callSendExpressJob();
+
+    expect($operator)
+        ->methodIsCalled('express')->toBeFalse();
+
+    expect($stale->refresh())
+        ->status->toBe(SentStatus::Queued)
+        ->chunk_id->toBeNull();
+});
+
 it('does nothing when no queued express messages exist', function (): void {
     $operator = Operator::fake('provider-a');
 
@@ -796,6 +821,8 @@ function queueExpressMessage(
     ?CarbonInterface $createdAt = null,
     ?CarbonInterface $expiresAt = null,
 ): Message {
+    $createdAt ??= $batch->created_at;
+
     return Message::factory()
         ->express()
         ->queued()
@@ -803,7 +830,8 @@ function queueExpressMessage(
         ->state([
             'user_id' => $batch->user_id,
             'recipient' => $recipient,
-            'created_at' => $createdAt ?? now(),
+            'created_at' => $createdAt,
+            'updated_at' => $createdAt,
             'expires_at' => $expiresAt,
         ])
         ->create();

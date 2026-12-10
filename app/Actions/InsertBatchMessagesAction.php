@@ -21,12 +21,14 @@ final readonly class InsertBatchMessagesAction
     public function handle(Batch $batch, array $recipients, SmsType $type, ?CarbonInterface $expiresAt = null): void
     {
         DB::transaction(function () use ($batch, $recipients, $type, $expiresAt): void {
+            // Every message of a batch shares the batch created_at, so every
+            // later SELECT/UPDATE can include the Timescale partition predicate.
             $createdAt = $batch->created_at;
 
             throw_unless($createdAt instanceof CarbonInterface, LogicException::class, 'Cannot insert batch messages without the batch created_at timestamp.');
 
             $chunkSize = config()->integer('messages.insert_chunk_size');
-            $table = Message::query()->getModel()->getTable();
+            $table = (new Message)->getTable();
 
             collect($recipients)
                 ->chunk($chunkSize)

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Jobs;
 
+use App\Models\Batch;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
 
@@ -12,8 +13,8 @@ final class ReportNormalChunkStatusJob implements ShouldQueue
     use Queueable;
 
     public function __construct(
+        public readonly Batch $batch,
         public readonly string $chunkId,
-        public readonly string $batchId,
     ) {}
 
     public function handle(): void

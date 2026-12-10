@@ -112,7 +112,14 @@ it('refunds the failed chunk', function (): void {
     $batch = Batch::factory()
         ->normal()
         ->for($user)
-        ->has(Message::factory()->queued()->count(3)->for($user))
+        ->create();
+
+    Message::factory()
+        ->queued()
+        ->count(3)
+        ->for($batch)
+        ->for($user)
+        ->atBatchTime($batch)
         ->create();
 
     Operator::fake()->asFailed(errorCode: '401', errorMessage: 'Error');
@@ -187,7 +194,7 @@ it('dispatches one report job after the chunk becomes unknown', function (): voi
         'normal',
         ReportNormalChunkStatusJob::class,
         fn (ReportNormalChunkStatusJob $job): bool => $job->chunkId === $chunkId
-            && $job->batchId === $batchId
+            && $job->batch->getKey() === $batchId
             && $job->delay->getTimestamp() === 1796385630, // 2026-12-04 12:00:30
     );
 });
@@ -225,33 +232,30 @@ it('does nothing when the batch has no queued messages', function (): void {
     Queue::assertNothingPushed();
 });
 
-it('does nothing when the batch does not exist', function (): void {
-    $operator = Operator::fake();
-
-    callSendNormalJob(batchId: '00000000-0000-0000-0000-000000000000');
-
-    expect($operator)
-        ->methodIsCalled('normal')->toBeFalse();
-
-    Queue::assertNothingPushed();
-});
-
 // --------------
 // Helpers
 // --------------
 
 function createBatchMessages(int $count = 50, string $text = 'Text message'): string
 {
-    $batch = Batch::factory()->normal()->has(
-        Message::factory()->queued()->count($count)
-    )->state(['text' => $text])->create();
+    $batch = Batch::factory()->normal()->state(['text' => $text])->create();
+
+    Message::factory()
+        ->queued()
+        ->count($count)
+        ->for($batch)
+        ->state(['user_id' => $batch->user_id])
+        ->atBatchTime($batch)
+        ->create();
 
     return (string) $batch->getKey();
 }
 
 function callSendNormalJob(string $batchId): void
 {
-    $job = new SendNormalMessagesJob($batchId);
+    $batch = Batch::query()->findOrFail($batchId);
+
+    $job = new SendNormalMessagesJob($batch);
 
     $job->handle(resolve(RefundFailedChunkAction::class));
 }

@@ -45,7 +45,7 @@ final readonly class CreateNormalBatchAction
 
                 $this->insertBatchMessages->handle($batch, $recipients->all(), SmsType::Normal);
 
-                dispatch(new SendNormalMessagesJob((string) $batch->getKey()))->onQueue('normal');
+                dispatch(new SendNormalMessagesJob($batch))->onQueue('normal');
             }
 
             return [

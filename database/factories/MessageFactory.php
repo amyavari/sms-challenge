@@ -61,4 +61,33 @@ final class MessageFactory extends Factory
             'status' => SentStatus::Processing,
         ]);
     }
+
+    public function successful(): self
+    {
+        return $this->state([
+            'status' => SentStatus::Successful,
+        ]);
+    }
+
+    public function failed(): self
+    {
+        return $this->state([
+            'status' => SentStatus::Failed,
+        ]);
+    }
+
+    public function unknown(): self
+    {
+        return $this->state([
+            'status' => SentStatus::Unknown,
+        ]);
+    }
+
+    public function atBatchTime(Batch $batch): self
+    {
+        return $this->state([
+            'created_at' => $batch->created_at,
+            'updated_at' => $batch->created_at,
+        ]);
+    }
 }
