@@ -63,7 +63,7 @@ it('stores the message in the database', function (): void {
     assertDatabaseHas(Message::class, [
         'batch_id' => $batch->getKey(),
         'user_id' => $user->getKey(),
-        'recipient' => '09121234567',
+        'recipient' => '09120000001',
         'type' => SmsType::Express,
         'status' => SentStatus::Queued,
     ]);
@@ -143,7 +143,7 @@ it('validates the message', function (mixed $message): void {
 
     $data = [
         'message' => $message,
-        'recipient' => '09121234567',
+        'recipient' => '09120000001',
         'reference' => Str::random(),
     ];
 
@@ -180,11 +180,11 @@ it('validates the recipient', function (mixed $recipient): void {
         ->assertJsonValidationErrors('recipient');
 })->with([
     'missing' => ['recipient' => null],
-    'not a string' => ['recipient' => 9121234567],
-    'wrong prefix' => ['recipient' => '08121234567'],
-    'too short' => ['recipient' => '0912123456'],
-    'too long' => ['recipient' => '091212345678'],
-    'not numeric' => ['recipient' => '0912abc4567'],
+    'not a string' => ['recipient' => 9120000001],
+    'wrong prefix' => ['recipient' => '08120000001'],
+    'too short' => ['recipient' => '0912000000'],
+    'too long' => ['recipient' => '091200000012'],
+    'not numeric' => ['recipient' => '0912abc0001'],
 ]);
 
 it('validates the reference', function (mixed $reference): void {
@@ -192,7 +192,7 @@ it('validates the reference', function (mixed $reference): void {
 
     $data = [
         'message' => 'Express SMS message',
-        'recipient' => '09121234567',
+        'recipient' => '09120000001',
         'reference' => $reference,
     ];
 
@@ -353,7 +353,7 @@ it('uses the configured give-up deadline when the user does not provide expires_
 /**
  * @return array{message: string, recipient: string, reference: string}
  */
-function expressPayload(string $message = 'Express SMS message', string $recipient = '09121234567', ?string $reference = null): array
+function expressPayload(string $message = 'Express SMS message', string $recipient = '09120000001', ?string $reference = null): array
 {
     return [
         'message' => $message,

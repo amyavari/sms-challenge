@@ -15,13 +15,12 @@ final class ExpressMessageController extends Controller
     public function store(StoreExpressMessageRequest $request, CreateExpressBatchAction $createExpressBatch): JsonResponse
     {
         $user = $this->resolveUser($request);
-        $validated = $request->safe()->collect();
 
-        $result = $createExpressBatch->handle($user, $validated);
+        $result = $createExpressBatch->handle($user, $request->toDto());
 
-        return response()->json([
-            ...$result,
-            'currency' => config()->string('billing.currency'),
-        ], Response::HTTP_ACCEPTED);
+        return response()->json(
+            data: $this->withConfiguredCurrency($result),
+            status: Response::HTTP_ACCEPTED,
+        );
     }
 }

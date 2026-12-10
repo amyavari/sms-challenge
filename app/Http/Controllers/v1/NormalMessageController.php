@@ -15,13 +15,12 @@ final class NormalMessageController extends Controller
     public function store(StoreNormalMessageRequest $request, CreateNormalBatchAction $createNormalBatch): JsonResponse
     {
         $user = $this->resolveUser($request);
-        $validated = $request->safe()->collect();
 
-        $result = $createNormalBatch->handle($user, $validated);
+        $result = $createNormalBatch->handle($user, $request->toDto());
 
-        return response()->json([
-            ...$result,
-            'currency' => config()->string('billing.currency'),
-        ], Response::HTTP_ACCEPTED);
+        return response()->json(
+            data: $this->withConfiguredCurrency($result),
+            status: Response::HTTP_ACCEPTED,
+        );
     }
 }

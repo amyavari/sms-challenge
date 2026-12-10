@@ -34,4 +34,15 @@ abstract class Controller
 
         return $requested > 0 ? min($requested, $max) : $default;
     }
+
+    /**
+     * @param  array<string, mixed>  $data
+     * @return array<string, mixed>
+     */
+    protected function withConfiguredCurrency(array $data): array
+    {
+        return array_merge($data, [
+            'currency' => config()->string('billing.currency'),
+        ]);
+    }
 }

@@ -65,7 +65,7 @@ it('stores each message per recipient in the database', function (): void {
     assertDatabaseHas(Message::class, [
         'batch_id' => $batch->getKey(),
         'user_id' => $user->getKey(),
-        'recipient' => '09121234567',
+        'recipient' => '09120000001',
         'type' => SmsType::Normal,
         'status' => SentStatus::Queued,
     ]);
@@ -73,7 +73,7 @@ it('stores each message per recipient in the database', function (): void {
     assertDatabaseHas(Message::class, [
         'batch_id' => $batch->getKey(),
         'user_id' => $user->getKey(),
-        'recipient' => '09131234568',
+        'recipient' => '09120000002',
         'type' => SmsType::Normal,
         'status' => SentStatus::Queued,
     ]);
@@ -140,7 +140,7 @@ it('charges user for their messages', function (): void {
 it('charges and stores only unique recipients', function (): void {
     $user = createUser(initialBalance: 100);
 
-    $payload = normalPayload(recipients: ['09121234567', '09131234568', '09121234567']);
+    $payload = normalPayload(recipients: ['09120000001', '09120000002', '09120000001']);
 
     post(route('api.v1.normal.store'), $payload, authHeader($user));
 
@@ -166,14 +166,14 @@ it('charges and stores only unique recipients', function (): void {
 
     assertDatabaseCount(Message::class, 2);
 
-    expect(Message::query()->where('recipient', '09121234567')->count())
+    expect(Message::query()->where('recipient', '09120000001')->count())
         ->toBe(1);
 });
 
 it('returns the batch summary', function (): void {
     $user = createUser(initialBalance: 100);
 
-    $payload = normalPayload(recipients: ['09121234567', '09131234568', '09121234567']);
+    $payload = normalPayload(recipients: ['09120000001', '09120000002', '09120000001']);
 
     $response = post(route('api.v1.normal.store'), $payload, authHeader($user))
         ->assertAccepted();
@@ -226,7 +226,7 @@ it('rejects more recipients than the configured limit', function (): void {
 
     $user = createUser(initialBalance: 100);
 
-    $payload = normalPayload(recipients: ['09121234567', '09131234568', '09141234569']);
+    $payload = normalPayload(recipients: ['09120000001', '09120000002', '09120000003']);
 
     post(route('api.v1.normal.store'), $payload, authHeader($user))
         ->assertUnprocessable()
@@ -266,7 +266,7 @@ it('validates that recipients is an array', function (mixed $recipients): void {
         ->assertJsonValidationErrors('recipients');
 })->with([
     'missing' => ['recipients' => null],
-    'not an array' => ['recipients' => '09121234567'],
+    'not an array' => ['recipients' => '09120000001'],
     'empty' => ['recipients' => []],
 ]);
 
@@ -280,11 +280,11 @@ it('validates each recipient', function (mixed $recipient): void {
         ->assertJsonValidationErrors('recipients.0');
 })->with([
     'missing' => ['recipient' => null],
-    'not a string' => ['recipient' => 9121234567],
-    'wrong prefix' => ['recipient' => '08121234567'],
-    'too short' => ['recipient' => '0912123456'],
-    'too long' => ['recipient' => '091212345678'],
-    'not numeric' => ['recipient' => '0912abc4567'],
+    'not a string' => ['recipient' => 9120000001],
+    'wrong prefix' => ['recipient' => '08120000001'],
+    'too short' => ['recipient' => '0912000000'],
+    'too long' => ['recipient' => '091200000012'],
+    'not numeric' => ['recipient' => '0912abc0001'],
 ]);
 
 it('validates the reference', function (mixed $reference): void {
@@ -303,7 +303,7 @@ it('validates the reference', function (mixed $reference): void {
 it('returns the original batch for a duplicate reference of the same user', function (): void {
     $user = createUser(initialBalance: 100);
 
-    $payload = normalPayload(recipients: ['09121234567']);
+    $payload = normalPayload(recipients: ['09120000001']);
 
     post(route('api.v1.normal.store'), $payload, authHeader($user))
         ->assertAccepted();
@@ -327,7 +327,7 @@ it('allows the same reference for different users', function (): void {
     $firstUser = createUser(initialBalance: 100);
     $secondUser = createUser(initialBalance: 100);
 
-    $payload = normalPayload(recipients: ['09121234567']);
+    $payload = normalPayload(recipients: ['09120000001']);
 
     post(route('api.v1.normal.store'), $payload, authHeader($firstUser))
         ->assertAccepted();
@@ -405,7 +405,7 @@ it('does not dispatch a normal SMS job when the balance is insufficient', functi
  */
 function normalPayload(
     string $message = 'Simple SMS message',
-    array $recipients = ['09121234567', '09131234568'],
+    array $recipients = ['09120000001', '09120000002'],
     ?string $reference = null,
 ): array {
     return [

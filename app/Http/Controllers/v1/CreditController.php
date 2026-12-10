@@ -17,15 +17,15 @@ final class CreditController extends Controller
         $balance = $user->account->balance;
 
         $smsPrice = config()->integer('billing.sms_price');
-        $currency = config()->string('billing.currency');
 
         $remainingSms = (int) ($balance / $smsPrice);
 
-        return response()->json([
+        $data = [
             'balance' => $balance,
             'remaining_sms' => $remainingSms,
             'sms_price' => $smsPrice,
-            'currency' => $currency,
-        ]);
+        ];
+
+        return response()->json($this->withConfiguredCurrency($data));
     }
 }

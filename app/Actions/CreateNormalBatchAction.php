@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Actions;
 
+use App\Dtos\StoreNormalMessageDto;
 use App\Enums\SmsType;
 use App\Jobs\SendNormalMessagesJob;
 use App\Models\User;
@@ -18,23 +19,21 @@ final readonly class CreateNormalBatchAction
     ) {}
 
     /**
-     * @param  Collection<string, mixed>  $data
      * @return array{batch_id: string, total_sms: int, duplicates_removed: int, total_cost: int}
      */
-    public function handle(User $user, Collection $data): array
+    public function handle(User $user, StoreNormalMessageDto $data): array
     {
         return DB::transaction(function () use ($user, $data): array {
-            /** @var array<string> $allRecipients */
-            $allRecipients = $data->get('recipients');
+            $allRecipients = $data->recipients;
 
             $recipients = $this->uniqueRecipients($allRecipients);
             $totalCost = $this->calculateTotalCost($recipients->count());
             $duplicatesRemoved = $this->countDuplicatesRemoved($allRecipients, $recipients);
 
             $batch = $user->batches()->createOrFirst(
-                ['reference' => $data->get('reference')],
+                ['reference' => $data->reference],
                 [
-                    'text' => $data->get('message'),
+                    'text' => $data->message,
                     'type' => SmsType::Normal,
                     'recipients_count' => $recipients->count(),
                     'total_cost' => $totalCost,

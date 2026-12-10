@@ -22,7 +22,8 @@ final class BatchReportController extends Controller
         $user = $this->resolveUser($request);
         $perPage = $this->perPage($request);
 
-        $paginator = $user->batches()->latest()
+        $paginator = $user->batches()
+            ->latest()
             ->orderByDesc('id')
             ->cursorPaginate($perPage);
 
