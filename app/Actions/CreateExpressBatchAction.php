@@ -4,12 +4,11 @@ declare(strict_types=1);
 
 namespace App\Actions;
 
+use App\Dtos\StoreExpressMessageDto;
 use App\Enums\SmsType;
 use App\Jobs\SendExpressMessagesJob;
 use App\Models\User;
-use Carbon\CarbonImmutable;
 use Carbon\CarbonInterface;
-use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 
 final readonly class CreateExpressBatchAction
@@ -20,18 +19,17 @@ final readonly class CreateExpressBatchAction
     ) {}
 
     /**
-     * @param  Collection<string, mixed>  $data
      * @return array{batch_id: string, total_cost: int}
      */
-    public function handle(User $user, Collection $data): array
+    public function handle(User $user, StoreExpressMessageDto $data): array
     {
         return DB::transaction(function () use ($user, $data): array {
             $totalCost = config()->integer('billing.sms_price');
 
             $batch = $user->batches()->createOrFirst(
-                ['reference' => $data->get('reference')],
+                ['reference' => $data->reference],
                 [
-                    'text' => $data->get('message'),
+                    'text' => $data->message,
                     'type' => SmsType::Express,
                     'recipients_count' => 1,
                     'total_cost' => $totalCost,
@@ -43,9 +41,9 @@ final readonly class CreateExpressBatchAction
 
                 $this->insertBatchMessages->handle(
                     $batch,
-                    $this->normalizeRecipientToList($data),
+                    [$data->recipient],
                     SmsType::Express,
-                    $this->resolveExpiresAt($data)
+                    $this->resolveExpiresAt($data->expiresAt),
                 );
 
                 dispatch(new SendExpressMessagesJob())->onQueue('express');
@@ -58,24 +56,8 @@ final readonly class CreateExpressBatchAction
         });
     }
 
-    /**
-     * @param  Collection<string, mixed>  $data
-     * @return array<string>
-     */
-    private function normalizeRecipientToList(Collection $data): array
+    private function resolveExpiresAt(?CarbonInterface $expiresAt): CarbonInterface
     {
-        return [(string) $data->get('recipient')];
-    }
-
-    /**
-     * @param  Collection<string, mixed>  $data
-     */
-    private function resolveExpiresAt(Collection $data): CarbonInterface
-    {
-        $expiresAt = $data->get('expires_at');
-
-        return is_string($expiresAt)
-               ? CarbonImmutable::parse($expiresAt)
-               : now()->addSeconds(config()->integer('messages.express_give_up_after'));
+        return $expiresAt ?? now()->addSeconds(config()->integer('messages.express_give_up_after'));
     }
 }
