@@ -19,9 +19,9 @@ final class ExpressMessageController extends Controller
 
         $result = $createExpressBatch->handle($user, $validated);
 
-        return response()->json([
-            ...$result,
-            'currency' => config()->string('billing.currency'),
-        ], Response::HTTP_ACCEPTED);
+        return response()->json(
+            data: $this->withConfiguredCurrency($result),
+            status: Response::HTTP_ACCEPTED,
+        );
     }
 }

@@ -26,6 +26,12 @@ final class SendExpressMessagesJob implements ShouldBeUniqueUntilProcessing, Sho
 {
     use Queueable;
 
+    private const string EXPIRED_ERROR = 'express_expired';
+
+    private const string TIMEOUT_ERROR = 'express_timeout';
+
+    private const string UNAVAILABLE_ERROR = 'express_unavailable';
+
     private bool $hasMoreMessages = false;
 
     private int $chunkSize;
@@ -63,11 +69,13 @@ final class SendExpressMessagesJob implements ShouldBeUniqueUntilProcessing, Sho
         $expiresAt = $this->earliestExpiry($messages);
 
         $failedReason = $this->isExpired($expiresAt)
-            ? 'express_expired'
+            ? self::EXPIRED_ERROR
             : $this->sendChunkWithFailover($messages, $chunkId, $expiresAt, $providerSelector, $latencyTracker);
 
         if ($failedReason !== null) {
             $this->refundChunkBatches($messages, $chunkId, $failedReason, $refundFailedChunk);
+
+            return;
         }
 
         $this->markChunkAsSuccessful($chunkId);
@@ -84,28 +92,34 @@ final class SendExpressMessagesJob implements ShouldBeUniqueUntilProcessing, Sho
     private function claimChunk(string $chunkId): Collection
     {
         return DB::transaction(function () use ($chunkId): Collection {
-            $messages = Message::query()
-                ->with('batch')
-                ->where('type', SmsType::Express)
-                ->where('status', SentStatus::Queued)
-                ->oldest()
-                ->orderBy('id')
-                ->limit($this->chunkSize + 1) // `+ 1` to know whether another chunk exists
-                ->lock('for update skip locked')
-                ->get();
+            $messages = $this->getQueuedMessages();
 
-            if ($messages->isEmpty()) {
-                return $messages;
-            }
-
-            $this->hasMoreMessages = $messages->count() > $this->chunkSize;
-
-            $uniqueMessages = $messages->take($this->chunkSize)->unique('recipient')->values();
+            $uniqueMessages = $messages->unique('recipient')->values();
 
             $this->markMessagesAsProcessing($uniqueMessages, $chunkId);
 
             return $uniqueMessages;
         });
+    }
+
+    /**
+     * @return Collection<int, Message>
+     */
+    private function getQueuedMessages(): Collection
+    {
+        $messages = Message::query()
+            ->with('batch')
+            ->where('type', SmsType::Express)
+            ->where('status', SentStatus::Queued)
+            ->oldest()
+            ->orderBy('id')
+            ->limit($this->chunkSize + 1) // `+ 1` to know whether another chunk exists
+            ->lock('FOR UPDATE SKIP LOCKED')
+            ->get();
+
+        $this->hasMoreMessages = $messages->count() > $this->chunkSize;
+
+        return $messages->take($this->chunkSize);
     }
 
     /**
@@ -177,11 +191,11 @@ final class SendExpressMessagesJob implements ShouldBeUniqueUntilProcessing, Sho
             $provider = $providerSelector->select($triedProviders);
 
             if ($provider === null) {
-                return $lastFailure ?? 'express_unavailable';
+                return $lastFailure ?? self::UNAVAILABLE_ERROR;
             }
 
             $operator = Operator::driver($provider);
-            $startedAt = now()->getPreciseTimestamp(3);
+            $startedAt = $this->getNowMilliseconds();
             $timedOut = false;
 
             try {
@@ -191,9 +205,7 @@ final class SendExpressMessagesJob implements ShouldBeUniqueUntilProcessing, Sho
             }
 
             if (! $timedOut && $operator->successful()) {
-                $elapsedMs = (int) round(now()->getPreciseTimestamp(3) - $startedAt);
-
-                $latencyTracker->record($provider, $elapsedMs);
+                $latencyTracker->record($provider, $this->elapsedMillisecondsSince($startedAt));
 
                 return null;
             }
@@ -202,11 +214,11 @@ final class SendExpressMessagesJob implements ShouldBeUniqueUntilProcessing, Sho
 
             $triedProviders[] = $provider;
             $lastFailure = $timedOut
-                ? 'express_timeout'
+                ? self::TIMEOUT_ERROR
                 : sprintf('%s - %s', $operator->errorCode(), $operator->error());
 
             if ($this->isExpired($expiresAt)) {
-                return 'express_expired';
+                return self::EXPIRED_ERROR;
             }
         }
     }
@@ -220,6 +232,16 @@ final class SendExpressMessagesJob implements ShouldBeUniqueUntilProcessing, Sho
         return $messages
             ->mapWithKeys(fn (Message $message): array => [$message->recipient => $message->batch->text])
             ->all();
+    }
+
+    private function getNowMilliseconds(): float
+    {
+        return now()->getPreciseTimestamp(3);
+    }
+
+    private function elapsedMillisecondsSince(float $startedAt): int
+    {
+        return (int) round($this->getNowMilliseconds() - $startedAt);
     }
 
     private function recordFailedAttempt(
