@@ -78,7 +78,7 @@ final class SendExpressMessagesJob implements ShouldBeUniqueUntilProcessing, Sho
             return;
         }
 
-        $this->markChunkAsSuccessful($chunkId);
+        $this->markChunkAsSuccessful($chunkId, $messages);
     }
 
     private function newChunkId(): string
@@ -107,14 +107,18 @@ final class SendExpressMessagesJob implements ShouldBeUniqueUntilProcessing, Sho
      */
     private function getQueuedMessages(): Collection
     {
+        $lookback = config()->integer('messages.express_lookback_seconds');
+
         $messages = Message::query()
-            ->with('batch')
+            ->with('batch:id,user_id,text,created_at')
             ->where('type', SmsType::Express)
             ->where('status', SentStatus::Queued)
+            ->where('created_at', '>=', now()->subSeconds($lookback))
             ->oldest()
             ->orderBy('id')
             ->limit($this->chunkSize + 1) // `+ 1` to know whether another chunk exists
             ->lock('FOR UPDATE SKIP LOCKED')
+            ->select(['id', 'batch_id', 'recipient', 'expires_at', 'created_at'])
             ->get();
 
         $this->hasMoreMessages = $messages->count() > $this->chunkSize;
@@ -127,8 +131,11 @@ final class SendExpressMessagesJob implements ShouldBeUniqueUntilProcessing, Sho
      */
     private function markMessagesAsProcessing(Collection $messages, string $chunkId): void
     {
+        $times = $messages->pluck('created_at');
+
         Message::query()
-            ->whereIn('id', $messages->pluck('id'))
+            ->whereIn('id', $messages->modelKeys())
+            ->whereBetween('created_at', [$times->min(), $times->max()])
             ->update([
                 'chunk_id' => $chunkId,
                 'status' => SentStatus::Processing,
@@ -259,11 +266,17 @@ final class SendExpressMessagesJob implements ShouldBeUniqueUntilProcessing, Sho
         $latencyTracker->recordFailure($provider);
     }
 
-    private function markChunkAsSuccessful(string $chunkId): void
+    /**
+     * @param  Collection<int, Message>  $messages
+     */
+    private function markChunkAsSuccessful(string $chunkId, Collection $messages): void
     {
+        $times = $messages->pluck('created_at');
+
         Message::query()
             ->where('chunk_id', $chunkId)
             ->where('status', SentStatus::Processing)
+            ->whereBetween('created_at', [$times->min(), $times->max()])
             ->update([
                 'status' => SentStatus::Successful,
                 'failed_reason' => null,

@@ -71,6 +71,18 @@ it('stores the message in the database', function (): void {
     assertDatabaseCount(Message::class, 1);
 });
 
+it('stamps the message with the batch created_at', function (): void {
+    $user = createUser(initialBalance: 100);
+
+    post(route('api.v1.express.store'), expressPayload(), authHeader($user));
+
+    $batch = Batch::query()->sole();
+    $message = Message::query()->sole();
+
+    expect($message->created_at?->equalTo($batch->created_at))
+        ->toBeTrue();
+});
+
 it('charges user for their message', function (): void {
     $user = createUser(initialBalance: 100);
 

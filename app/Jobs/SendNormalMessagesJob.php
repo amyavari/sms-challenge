@@ -10,13 +10,15 @@ use App\Facades\Operator;
 use App\Models\Batch;
 use App\Models\Message;
 use Illuminate\Contracts\Queue\ShouldQueue;
+use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Foundation\Queue\Queueable;
 use Illuminate\Http\Client\ConnectionException;
-use Illuminate\Support\Collection;
+use Illuminate\Queue\Attributes\DeleteWhenMissingModels;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
 
+#[DeleteWhenMissingModels]
 final class SendNormalMessagesJob implements ShouldQueue
 {
     use Queueable;
@@ -26,22 +28,16 @@ final class SendNormalMessagesJob implements ShouldQueue
     private int $chunkSize;
 
     public function __construct(
-        public readonly string $batchId,
+        public readonly Batch $batch,
     ) {
         $this->chunkSize = max(1, config()->integer('messages.max_batch_size')); // Can't be less than 1
     }
 
     public function handle(RefundFailedChunkAction $refundFailedChunk): void
     {
-        $batch = $this->findBatch();
-
-        if (! $batch instanceof Batch) {
-            return;
-        }
-
         $chunkId = $this->newChunkId();
 
-        $messages = $this->claimChunk($batch, $chunkId);
+        $messages = $this->claimChunk($chunkId);
 
         if ($messages === []) {
             return;
@@ -53,7 +49,7 @@ final class SendNormalMessagesJob implements ShouldQueue
             $operator->sendNormal($chunkId, $messages);
         } catch (ConnectionException $connectionException) {
             Log::warning('Normal SMS chunk status is unknown after a timeout.', [
-                'batch_id' => $batch->getKey(),
+                'batch_id' => $this->batch->getKey(),
                 'chunk_id' => $chunkId,
                 'error' => $connectionException->getMessage(),
                 'operator' => $operator::class,
@@ -61,9 +57,9 @@ final class SendNormalMessagesJob implements ShouldQueue
 
             $this->updateChunkStatus($chunkId, SentStatus::Unknown);
 
-            $this->dispatchChunkStatusReport($batch, $chunkId);
+            $this->dispatchChunkStatusReport($chunkId);
 
-            $this->dispatchNextChunk($batch);
+            $this->dispatchNextChunk();
 
             return;
         }
@@ -73,15 +69,10 @@ final class SendNormalMessagesJob implements ShouldQueue
         } else {
             $failedReason = sprintf('%s - %s', $operator->errorCode(), $operator->error());
 
-            $refundFailedChunk->handle($batch, $chunkId, $failedReason);
+            $refundFailedChunk->handle($this->batch, $chunkId, $failedReason);
         }
 
-        $this->dispatchNextChunk($batch);
-    }
-
-    private function findBatch(): ?Batch
-    {
-        return Batch::query()->find($this->batchId);
+        $this->dispatchNextChunk();
     }
 
     private function newChunkId(): string
@@ -92,31 +83,33 @@ final class SendNormalMessagesJob implements ShouldQueue
     /**
      * @return array<string, string>
      */
-    private function claimChunk(Batch $batch, string $chunkId): array
+    private function claimChunk(string $chunkId): array
     {
-        return DB::transaction(function () use ($batch, $chunkId): array {
-            $messages = $this->getQueuedMessages($batch);
+        return DB::transaction(function () use ($chunkId): array {
+            $messages = $this->getQueuedMessages();
 
             if ($messages->isEmpty()) {
                 return [];
             }
 
-            $this->markMessagesAsProcessing($batch, $messages, $chunkId);
+            $this->markMessagesAsProcessing($messages, $chunkId);
 
-            return $this->buildOperatorMessages($batch, $messages);
+            return $this->buildOperatorMessages($messages);
         });
     }
 
     /**
      * @return Collection<int, Message>
      */
-    private function getQueuedMessages(Batch $batch): Collection
+    private function getQueuedMessages(): Collection
     {
-        $messages = $batch->messages()
+        $messages = $this->batch->messages()
+            ->where('created_at', $this->batch->created_at)
             ->where('status', SentStatus::Queued)
             ->orderBy('id')
             ->limit($this->chunkSize + 1) // `+ 1` to know whether another chunk exists
-            ->get(['id', 'recipient']);
+            ->select(['id', 'recipient'])
+            ->get();
 
         $this->hasMoreMessages = $messages->count() > $this->chunkSize;
 
@@ -126,10 +119,11 @@ final class SendNormalMessagesJob implements ShouldQueue
     /**
      * @param  Collection<int, Message>  $messages
      */
-    private function markMessagesAsProcessing(Batch $batch, Collection $messages, string $chunkId): void
+    private function markMessagesAsProcessing(Collection $messages, string $chunkId): void
     {
-        $batch->messages()
-            ->whereIn('id', $messages->pluck('id'))
+        $this->batch->messages()
+            ->where('created_at', $this->batch->created_at)
+            ->whereIn('id', $messages->modelKeys())
             ->update([
                 'chunk_id' => $chunkId,
                 'status' => SentStatus::Processing,
@@ -141,16 +135,17 @@ final class SendNormalMessagesJob implements ShouldQueue
      * @param  Collection<int, Message>  $messages
      * @return array<string, string>
      */
-    private function buildOperatorMessages(Batch $batch, Collection $messages): array
+    private function buildOperatorMessages(Collection $messages): array
     {
         return $messages
-            ->mapWithKeys(fn (Message $message): array => [$message->recipient => $batch->text])
+            ->mapWithKeys(fn (Message $message): array => [$message->recipient => $this->batch->text])
             ->all();
     }
 
     private function updateChunkStatus(string $chunkId, SentStatus $status, ?string $reason = null): void
     {
-        Message::query()
+        $this->batch->messages()
+            ->where('created_at', $this->batch->created_at)
             ->where('chunk_id', $chunkId)
             ->where('status', SentStatus::Processing)
             ->update([
@@ -159,19 +154,19 @@ final class SendNormalMessagesJob implements ShouldQueue
             ]);
     }
 
-    private function dispatchChunkStatusReport(Batch $batch, string $chunkId): void
+    private function dispatchChunkStatusReport(string $chunkId): void
     {
         $delay = config()->integer('messages.report_delay_seconds');
 
-        dispatch(new ReportNormalChunkStatusJob($chunkId, (string) $batch->getKey()))
+        dispatch(new ReportNormalChunkStatusJob($this->batch, $chunkId))
             ->delay(now()->addSeconds($delay))
             ->onQueue('normal');
     }
 
-    private function dispatchNextChunk(Batch $batch): void
+    private function dispatchNextChunk(): void
     {
         if ($this->hasMoreMessages) {
-            dispatch(new self((string) $batch->getKey()))->onQueue('normal');
+            dispatch(new self($this->batch))->onQueue('normal');
         }
     }
 }

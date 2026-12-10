@@ -27,10 +27,10 @@ it('returns only messages of the requested batch', function (): void {
     $otherBatch = Batch::factory()->for($user)->create();
     $foreignBatch = Batch::factory()->for($otherUser)->create();
 
-    $first = Message::factory()->for($batch)->for($user)->create();
-    $second = Message::factory()->for($batch)->for($user)->create();
-    $other = Message::factory()->for($otherBatch)->for($user)->create();
-    $foreign = Message::factory()->for($foreignBatch)->for($otherUser)->create();
+    $first = Message::factory()->for($batch)->for($user)->atBatchTime($batch)->create();
+    $second = Message::factory()->for($batch)->for($user)->atBatchTime($batch)->create();
+    $other = Message::factory()->for($otherBatch)->for($user)->atBatchTime($otherBatch)->create();
+    $foreign = Message::factory()->for($foreignBatch)->for($otherUser)->atBatchTime($foreignBatch)->create();
 
     $response = getJson(route('api.v1.batches.messages.index', $batch), authHeader($user))
         ->assertOk();
@@ -53,20 +53,9 @@ it('orders messages oldest first', function (): void {
         'updated_at' => $createdAt,
     ]);
 
-    $oldest = Message::factory()->for($batch)->for($user)->create([
-        'created_at' => Date::parse('2026-12-01 08:01:00'),
-        'updated_at' => Date::parse('2026-12-01 08:01:00'),
-    ]);
-
-    $middle = Message::factory()->for($batch)->for($user)->create([
-        'created_at' => Date::parse('2026-12-01 08:02:00'),
-        'updated_at' => Date::parse('2026-12-01 08:02:00'),
-    ]);
-
-    $newest = Message::factory()->for($batch)->for($user)->create([
-        'created_at' => Date::parse('2026-12-01 08:03:00'),
-        'updated_at' => Date::parse('2026-12-01 08:03:00'),
-    ]);
+    $oldest = Message::factory()->for($batch)->for($user)->atBatchTime($batch)->create();
+    $middle = Message::factory()->for($batch)->for($user)->atBatchTime($batch)->create();
+    $newest = Message::factory()->for($batch)->for($user)->atBatchTime($batch)->create();
 
     $response = getJson(route('api.v1.batches.messages.index', $batch), authHeader($user))
         ->assertOk();
@@ -95,7 +84,7 @@ it('returns a JSON:API collection with message attributes', function (): void {
         'failed_reason' => 'operator timeout',
         'sent_at' => Date::parse('2026-12-01 08:05:00'),
         'expires_at' => Date::parse('2026-12-01 08:10:00'),
-        'created_at' => Date::parse('2026-12-01 08:01:00'),
+        'created_at' => Date::parse('2026-12-01 08:00:00'),
         'updated_at' => Date::parse('2026-12-01 08:06:00'),
     ]);
 
@@ -109,7 +98,7 @@ it('returns a JSON:API collection with message attributes', function (): void {
         ->assertJsonPath('data.0.attributes.failed_reason', 'operator timeout')
         ->assertJsonPath('data.0.attributes.sent_at', Date::parse('2026-12-01 08:05:00')->toIso8601String())
         ->assertJsonPath('data.0.attributes.expires_at', Date::parse('2026-12-01 08:10:00')->toIso8601String())
-        ->assertJsonPath('data.0.attributes.created_at', Date::parse('2026-12-01 08:01:00')->toIso8601String())
+        ->assertJsonPath('data.0.attributes.created_at', Date::parse('2026-12-01 08:00:00')->toIso8601String())
         ->assertJsonPath('data.0.attributes.updated_at', Date::parse('2026-12-01 08:06:00')->toIso8601String())
         ->assertJsonStructure([
             'data' => [
@@ -135,7 +124,7 @@ it('paginates messages with a stable keyset', function (): void {
     $user = createUser();
     $batch = Batch::factory()->for($user)->create();
 
-    Message::factory()->for($batch)->for($user)->count(5)->create();
+    Message::factory()->for($batch)->for($user)->count(5)->atBatchTime($batch)->create();
 
     $queries = ['batch' => $batch, 'per_page' => 2];
     $response = getJson(route('api.v1.batches.messages.index', $queries), authHeader($user))
@@ -152,7 +141,7 @@ it('uses the default per_page when omitted', function (): void {
     $user = createUser();
     $batch = Batch::factory()->for($user)->create();
 
-    Message::factory()->for($batch)->for($user)->count(3)->create();
+    Message::factory()->for($batch)->for($user)->count(3)->atBatchTime($batch)->create();
 
     getJson(route('api.v1.batches.messages.index', $batch), authHeader($user))
         ->assertOk()
@@ -164,7 +153,7 @@ it('honors a custom per_page', function (): void {
     $user = createUser();
     $batch = Batch::factory()->for($user)->create();
 
-    Message::factory()->for($batch)->for($user)->count(5)->create();
+    Message::factory()->for($batch)->for($user)->count(5)->atBatchTime($batch)->create();
 
     $queries = ['batch' => $batch, 'per_page' => 3];
     getJson(route('api.v1.batches.messages.index', $queries), authHeader($user))
@@ -179,7 +168,7 @@ it('clamps per_page above the configured maximum', function (): void {
     $user = createUser();
     $batch = Batch::factory()->for($user)->create();
 
-    Message::factory()->for($batch)->for($user)->count(3)->create();
+    Message::factory()->for($batch)->for($user)->count(3)->atBatchTime($batch)->create();
 
     $queries = ['batch' => $batch, 'per_page' => 50];
     getJson(route('api.v1.batches.messages.index', $queries), authHeader($user))
@@ -194,7 +183,7 @@ it('falls back to the default per_page when the value is invalid', function (mix
     $user = createUser();
     $batch = Batch::factory()->for($user)->create();
 
-    Message::factory()->for($batch)->for($user)->count(5)->create();
+    Message::factory()->for($batch)->for($user)->count(5)->atBatchTime($batch)->create();
 
     $queries = ['batch' => $batch, 'per_page' => $perPage];
     getJson(route('api.v1.batches.messages.index', $queries), authHeader($user))

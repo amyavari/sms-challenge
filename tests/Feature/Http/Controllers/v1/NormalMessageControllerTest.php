@@ -16,6 +16,7 @@ use Illuminate\Support\Facades\Config;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Str;
+use Pest\Expectation;
 
 use function Pest\Laravel\assertDatabaseCount;
 use function Pest\Laravel\assertDatabaseEmpty;
@@ -77,6 +78,19 @@ it('stores each message per recipient in the database', function (): void {
         'type' => SmsType::Normal,
         'status' => SentStatus::Queued,
     ]);
+});
+
+it('stamps messages with the batch created_at', function (): void {
+    $user = createUser(initialBalance: 100);
+
+    post(route('api.v1.normal.store'), normalPayload(), authHeader($user));
+
+    $batch = Batch::query()->sole();
+
+    Message::query()->get()->each(
+        fn (Message $message): Expectation => expect($message->created_at?->equalTo($batch->created_at))
+            ->toBeTrue()
+    );
 });
 
 it('stores messages in bulk', function (): void {
@@ -350,7 +364,7 @@ it('dispatches the normal SMS job with the batch', function (): void {
     Queue::assertPushedOn(
         'normal',
         SendNormalMessagesJob::class,
-        fn (SendNormalMessagesJob $job): bool => $job->batchId === $batch->getKey()
+        fn (SendNormalMessagesJob $job): bool => $job->batch->getKey() === $batch->getKey()
     );
 });
 

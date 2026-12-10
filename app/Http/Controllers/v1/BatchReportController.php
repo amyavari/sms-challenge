@@ -8,7 +8,6 @@ use App\Enums\SentStatus;
 use App\Http\Controllers\Controller;
 use App\Http\Resources\BatchResource;
 use App\Models\Batch;
-use App\Models\Message;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
 use Illuminate\Support\Arr;
@@ -53,9 +52,8 @@ final class BatchReportController extends Controller
      */
     private function statusCounts(Batch $batch): array
     {
-        $rawCounts = Message::query()
-            ->where('batch_id', $batch->getKey())
-            ->where('created_at', '>=', $batch->created_at)
+        $rawCounts = $batch->messages()
+            ->where('created_at', $batch->created_at)
             ->select('status', DB::raw('count(*) as total'))
             ->groupBy('status')
             ->pluck('total', 'status');

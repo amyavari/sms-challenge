@@ -21,7 +21,15 @@ it('refunds the failed chunk only once', function (): void {
     $batch = Batch::factory()
         ->normal()
         ->for($user)
-        ->has(Message::factory()->processing()->count(3)->state(['chunk_id' => $chunkId])->for($user))
+        ->create();
+
+    Message::factory()
+        ->processing()
+        ->count(3)
+        ->for($batch)
+        ->for($user)
+        ->state(['chunk_id' => $chunkId])
+        ->atBatchTime($batch)
         ->create();
 
     $action = resolve(RefundFailedChunkAction::class);

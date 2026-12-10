@@ -22,8 +22,7 @@ final class BatchMessageReportController extends Controller
         $perPage = $this->perPage($request);
 
         $paginator = $batch->messages()
-            ->where('created_at', '>=', $batch->created_at)
-            ->oldest()
+            ->where('created_at', $batch->created_at)
             ->orderBy('id')
             ->cursorPaginate($perPage);
 

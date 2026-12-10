@@ -17,6 +17,9 @@ return [
 
     'express_batch_size' => env('MESSAGES_EXPRESS_BATCH_SIZE', 20),
 
+    // Express messages older than this are not claimed by the express jobs
+    'express_lookback_seconds' => env('MESSAGES_EXPRESS_LOOKBACK_SECONDS', 3_600),
+
     // Seconds
     'express_give_up_after' => env('MESSAGES_EXPRESS_GIVE_UP_AFTER', 120),
 

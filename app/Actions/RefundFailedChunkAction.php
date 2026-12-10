@@ -6,7 +6,6 @@ namespace App\Actions;
 
 use App\Enums\SentStatus;
 use App\Models\Batch;
-use App\Models\Message;
 use Illuminate\Support\Facades\DB;
 
 final readonly class RefundFailedChunkAction
@@ -18,8 +17,8 @@ final readonly class RefundFailedChunkAction
     public function handle(Batch $batch, string $chunkId, string $reason): void
     {
         DB::transaction(function () use ($batch, $chunkId, $reason): void {
-            $failedMessages = Message::query()
-                ->where('batch_id', $batch->getKey())
+            $failedMessages = $batch->messages()
+                ->where('created_at', $batch->created_at)
                 ->where('chunk_id', $chunkId)
                 ->where('status', SentStatus::Processing)
                 ->update([
