@@ -32,7 +32,7 @@ final class OperatorServiceProvider extends ServiceProvider
     #[Override]
     public function register(): void
     {
-        $this->app->singleton(function (Application $app): OperatorManager {
+        $this->app->scoped(function (Application $app): OperatorManager {
             $manager = new OperatorManager($app);
 
             foreach (self::OPERATORS as $operator => $class) {
@@ -42,7 +42,7 @@ final class OperatorServiceProvider extends ServiceProvider
             return $manager;
         });
 
-        $this->app->singleton(
+        $this->app->scoped(
             ProviderSelector::class,
             fn (Application $app): ProviderSelector => new WeightedRandomProviderSelector(
                 $app->make(ProviderLatencyTracker::class),

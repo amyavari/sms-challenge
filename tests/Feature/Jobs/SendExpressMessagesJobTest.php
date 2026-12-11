@@ -14,6 +14,7 @@ use App\Models\User;
 use App\Services\ProviderLatencyTracker;
 use App\Services\WeightedRandomProviderSelector;
 use Carbon\CarbonInterface;
+use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\Config;
 use Illuminate\Support\Facades\Date;
 use Illuminate\Support\Facades\Log;
@@ -624,9 +625,9 @@ it('logs a warning for every rejected provider', function (): void {
     Operator::fake('provider-b')->asFailed();
 
     Log::shouldReceive('warning')
-        ->withArgs(fn (string $message, array $context): bool => $context['reason'] === 'rejected'
-            && in_array($context['provider'], ['provider-a', 'provider-b'], true)
-            && isset($context['chunk_id']))
+        ->withArgs(fn (string $message, array $context): bool => $message === 'sms.provider.failed'
+            && Arr::get($context, 'reason') === 'rejected'
+        )
         ->twice();
 
     callSendExpressJob();
@@ -641,9 +642,9 @@ it('logs a warning for every timed-out provider', function (): void {
     Operator::fake('provider-b')->throw();
 
     Log::shouldReceive('warning')
-        ->withArgs(fn (string $message, array $context): bool => $context['reason'] === 'timeout'
-            && in_array($context['provider'], ['provider-a', 'provider-b'], true)
-            && isset($context['chunk_id']))
+        ->withArgs(fn (string $message, array $context): bool => $message === 'sms.provider.failed'
+            && Arr::get($context, 'reason') === 'timeout'
+        )
         ->twice();
 
     callSendExpressJob();

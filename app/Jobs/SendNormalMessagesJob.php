@@ -48,7 +48,7 @@ final class SendNormalMessagesJob implements ShouldQueue
         try {
             $operator->sendNormal($chunkId, $messages);
         } catch (ConnectionException $connectionException) {
-            Log::warning('Normal SMS chunk status is unknown after a timeout.', [
+            Log::warning('sms.chunk.unknown', [
                 'batch_id' => $this->batch->getKey(),
                 'chunk_id' => $chunkId,
                 'error' => $connectionException->getMessage(),
