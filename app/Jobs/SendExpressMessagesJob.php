@@ -257,7 +257,7 @@ final class SendExpressMessagesJob implements ShouldBeUniqueUntilProcessing, Sho
         string $reason,
         ProviderLatencyTracker $latencyTracker,
     ): void {
-        Log::warning('Express SMS provider failed the chunk.', [
+        Log::warning('sms.provider.failed', [
             'chunk_id' => $chunkId,
             'provider' => $provider,
             'reason' => $reason,

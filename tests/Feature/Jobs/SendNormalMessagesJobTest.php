@@ -172,7 +172,9 @@ it('logs warning when the operator times out', function (): void {
 
     Operator::fake()->throw();
 
-    Log::shouldReceive('warning')->once();
+    Log::shouldReceive('warning')
+        ->withArgs(fn (string $message): bool => $message === 'sms.chunk.unknown')
+        ->once();
 
     callSendNormalJob($batchId);
 });
