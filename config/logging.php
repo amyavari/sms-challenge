@@ -38,6 +38,12 @@ return [
         'trace' => env('LOG_DEPRECATIONS_TRACE', false),
     ],
 
+    'observability' => [
+        'slow_request_ms' => (int) env('LOG_SLOW_REQUEST_MS', 1000),
+        'slow_query_ms' => (int) env('LOG_SLOW_QUERY_MS', 200),
+        'slow_query_total_ms' => (int) env('LOG_SLOW_QUERY_TOTAL_MS', 500),
+    ],
+
     /*
     |--------------------------------------------------------------------------
     | Log Channels

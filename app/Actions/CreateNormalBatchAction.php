@@ -7,6 +7,7 @@ namespace App\Actions;
 use App\Dtos\StoreNormalMessageDto;
 use App\Enums\SmsType;
 use App\Jobs\SendNormalMessagesJob;
+use App\Logging\AppLogger;
 use App\Models\User;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
@@ -16,6 +17,7 @@ final readonly class CreateNormalBatchAction
     public function __construct(
         private InsertBatchMessagesAction $insertBatchMessages,
         private DeductAccountBalanceAction $deductAccountBalance,
+        private AppLogger $logger,
     ) {}
 
     /**
@@ -47,6 +49,16 @@ final readonly class CreateNormalBatchAction
 
                 dispatch(new SendNormalMessagesJob($batch))->onQueue('normal');
             }
+
+            DB::afterCommit(fn () => $this->logger->info('sms.batch.accepted', [
+                'batch_id' => $batch->getKey(),
+                'user_id' => $user->getKey(),
+                'type' => SmsType::Normal->value,
+                'recipients_count' => $batch->recipients_count,
+                'total_cost' => $batch->total_cost,
+                'duplicates_removed' => $duplicatesRemoved,
+                'created' => $batch->wasRecentlyCreated,
+            ]));
 
             return [
                 'batch_id' => $batch->getKey(),

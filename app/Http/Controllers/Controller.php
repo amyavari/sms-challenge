@@ -4,17 +4,33 @@ declare(strict_types=1);
 
 namespace App\Http\Controllers;
 
+use App\Logging\AppLogger;
 use App\Models\User;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Context;
 use Symfony\Component\HttpFoundation\Response;
 
 abstract class Controller
 {
+    public function __construct(
+        protected readonly AppLogger $logger,
+    ) {}
+
     protected function resolveUser(Request $request): User
     {
         $user = User::query()->find($request->header('X-User-Id'));
 
-        abort_if(! $user, Response::HTTP_UNAUTHORIZED);
+        if (! $user) {
+            $this->logger->warning('security.unauthenticated', [
+                'method' => $request->method(),
+                'route' => $request->route()?->getName(),
+                'path' => $request->path(),
+            ]);
+
+            abort(Response::HTTP_UNAUTHORIZED);
+        }
+
+        Context::add('user_id', $user->getKey());
 
         return $user;
     }

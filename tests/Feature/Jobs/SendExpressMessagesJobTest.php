@@ -624,6 +624,10 @@ it('logs a warning for every rejected provider', function (): void {
     Operator::fake('provider-a')->asFailed();
     Operator::fake('provider-b')->asFailed();
 
+    Log::shouldReceive('info')->zeroOrMoreTimes();
+    Log::shouldReceive('warning')
+        ->withArgs(fn (string $message): bool => $message === 'sms.chunk.failed')
+        ->once();
     Log::shouldReceive('warning')
         ->withArgs(fn (string $message, array $context): bool => $message === 'sms.provider.failed'
             && Arr::get($context, 'reason') === 'rejected'
@@ -641,6 +645,10 @@ it('logs a warning for every timed-out provider', function (): void {
     Operator::fake('provider-a')->throw();
     Operator::fake('provider-b')->throw();
 
+    Log::shouldReceive('info')->zeroOrMoreTimes();
+    Log::shouldReceive('warning')
+        ->withArgs(fn (string $message): bool => $message === 'sms.chunk.failed')
+        ->once();
     Log::shouldReceive('warning')
         ->withArgs(fn (string $message, array $context): bool => $message === 'sms.provider.failed'
             && Arr::get($context, 'reason') === 'timeout'

@@ -9,6 +9,7 @@ use App\Contracts\ProviderSelector;
 use App\Enums\SentStatus;
 use App\Enums\SmsType;
 use App\Facades\Operator;
+use App\Logging\AppLogger;
 use App\Models\Batch;
 use App\Models\Message;
 use App\Services\ProviderLatencyTracker;
@@ -18,8 +19,8 @@ use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Foundation\Queue\Queueable;
 use Illuminate\Http\Client\ConnectionException;
+use Illuminate\Support\Facades\Context;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
 
 final class SendExpressMessagesJob implements ShouldBeUniqueUntilProcessing, ShouldQueue
@@ -55,12 +56,23 @@ final class SendExpressMessagesJob implements ShouldBeUniqueUntilProcessing, Sho
         ProviderSelector $providerSelector,
         ProviderLatencyTracker $latencyTracker,
         RefundFailedChunkAction $refundFailedChunk,
+        AppLogger $logger,
     ): void {
+        $logger->start();
+        Context::add('job_id', (string) Str::uuid());
+
+        $logger->info('queue.job.started', [
+            'job' => self::class,
+            'queue' => $this->queue,
+        ]);
+
         $chunkId = $this->newChunkId();
 
         $messages = $this->claimChunk($chunkId);
 
         if ($messages->isEmpty()) {
+            $logger->info('queue.job.empty');
+
             return;
         }
 
@@ -70,15 +82,33 @@ final class SendExpressMessagesJob implements ShouldBeUniqueUntilProcessing, Sho
 
         $failedReason = $this->isExpired($expiresAt)
             ? self::EXPIRED_ERROR
-            : $this->sendChunkWithFailover($messages, $chunkId, $expiresAt, $providerSelector, $latencyTracker);
+            : $this->sendChunkWithFailover($messages, $chunkId, $expiresAt, $providerSelector, $latencyTracker, $logger);
 
         if ($failedReason !== null) {
+            $logger->warning(
+                $failedReason === self::EXPIRED_ERROR ? 'sms.chunk.expired' : 'sms.chunk.failed',
+                [
+                    'chunk_id' => $chunkId,
+                    'messages_count' => $messages->count(),
+                    'batch_count' => $messages->pluck('batch_id')->unique()->count(),
+                    'reason' => $failedReason,
+                ],
+            );
+
             $this->refundChunkBatches($messages, $chunkId, $failedReason, $refundFailedChunk);
+
+            $logger->info('queue.job.completed', [
+                'messages_count' => $messages->count(),
+            ]);
 
             return;
         }
 
         $this->markChunkAsSuccessful($chunkId, $messages);
+
+        $logger->info('queue.job.completed', [
+            'messages_count' => $messages->count(),
+        ]);
     }
 
     private function newChunkId(): string
@@ -189,6 +219,7 @@ final class SendExpressMessagesJob implements ShouldBeUniqueUntilProcessing, Sho
         ?CarbonInterface $expiresAt,
         ProviderSelector $providerSelector,
         ProviderLatencyTracker $latencyTracker,
+        AppLogger $logger,
     ): ?string {
         $operatorMessages = $this->buildMessages($messages);
         $triedProviders = [];
@@ -211,13 +242,30 @@ final class SendExpressMessagesJob implements ShouldBeUniqueUntilProcessing, Sho
                 $timedOut = true;
             }
 
+            $durationMs = $this->elapsedMillisecondsSince($startedAt);
+
             if (! $timedOut && $operator->successful()) {
-                $latencyTracker->record($provider, $this->elapsedMillisecondsSince($startedAt));
+                $latencyTracker->record($provider, $durationMs);
+
+                $logger->info('sms.chunk.sent', [
+                    'chunk_id' => $chunkId,
+                    'provider' => $provider,
+                    'messages_count' => $messages->count(),
+                    'batch_count' => $messages->pluck('batch_id')->unique()->count(),
+                    'duration_ms' => $durationMs,
+                ]);
 
                 return null;
             }
 
-            $this->recordFailedAttempt($chunkId, $provider, $timedOut ? 'timeout' : 'rejected', $latencyTracker);
+            $this->recordFailedAttempt(
+                $chunkId,
+                $provider,
+                $timedOut ? 'timeout' : 'rejected',
+                $latencyTracker,
+                $logger,
+                $durationMs,
+            );
 
             $triedProviders[] = $provider;
             $lastFailure = $timedOut
@@ -256,11 +304,14 @@ final class SendExpressMessagesJob implements ShouldBeUniqueUntilProcessing, Sho
         string $provider,
         string $reason,
         ProviderLatencyTracker $latencyTracker,
+        AppLogger $logger,
+        int $durationMs,
     ): void {
-        Log::warning('sms.provider.failed', [
+        $logger->warning('sms.provider.failed', [
             'chunk_id' => $chunkId,
             'provider' => $provider,
             'reason' => $reason,
+            'duration_ms' => $durationMs,
         ]);
 
         $latencyTracker->recordFailure($provider);

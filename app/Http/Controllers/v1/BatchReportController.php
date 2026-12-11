@@ -35,7 +35,15 @@ final class BatchReportController extends Controller
     {
         $user = $this->resolveUser($request);
 
-        abort_if($batch->user_id !== $user->getKey(), Response::HTTP_NOT_FOUND);
+        if ($batch->user_id !== $user->getKey()) {
+            $this->logger->warning('security.access_denied', [
+                'user_id' => $user->getKey(),
+                'batch_id' => $batch->getKey(),
+                'resource' => 'batch',
+            ]);
+
+            abort(Response::HTTP_NOT_FOUND);
+        }
 
         return BatchResource::make($batch)
             ->additional([
