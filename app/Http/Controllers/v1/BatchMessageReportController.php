@@ -17,7 +17,15 @@ final class BatchMessageReportController extends Controller
     {
         $user = $this->resolveUser($request);
 
-        abort_if($batch->user_id !== $user->getKey(), Response::HTTP_NOT_FOUND);
+        if ($batch->user_id !== $user->getKey()) {
+            $this->logger->warning('security.access_denied', [
+                'user_id' => $user->getKey(),
+                'batch_id' => $batch->getKey(),
+                'resource' => 'batch_messages',
+            ]);
+
+            abort(Response::HTTP_NOT_FOUND);
+        }
 
         $perPage = $this->perPage($request);
 

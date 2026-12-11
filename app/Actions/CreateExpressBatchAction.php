@@ -7,6 +7,7 @@ namespace App\Actions;
 use App\Dtos\StoreExpressMessageDto;
 use App\Enums\SmsType;
 use App\Jobs\SendExpressMessagesJob;
+use App\Logging\AppLogger;
 use App\Models\User;
 use Carbon\CarbonInterface;
 use Illuminate\Support\Facades\DB;
@@ -16,6 +17,7 @@ final readonly class CreateExpressBatchAction
     public function __construct(
         private InsertBatchMessagesAction $insertBatchMessages,
         private DeductAccountBalanceAction $deductAccountBalance,
+        private AppLogger $logger,
     ) {}
 
     /**
@@ -48,6 +50,16 @@ final readonly class CreateExpressBatchAction
 
                 dispatch(new SendExpressMessagesJob())->onQueue('express');
             }
+
+            DB::afterCommit(fn () => $this->logger->info('sms.batch.accepted', [
+                'batch_id' => $batch->getKey(),
+                'user_id' => $user->getKey(),
+                'type' => SmsType::Express->value,
+                'recipients_count' => 1,
+                'total_cost' => $batch->total_cost,
+                'duplicates_removed' => 0,
+                'created' => $batch->wasRecentlyCreated,
+            ]));
 
             return [
                 'batch_id' => $batch->getKey(),

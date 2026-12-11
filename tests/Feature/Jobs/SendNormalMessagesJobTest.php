@@ -2,7 +2,6 @@
 
 declare(strict_types=1);
 
-use App\Actions\RefundFailedChunkAction;
 use App\Enums\LedgerType;
 use App\Enums\SentStatus;
 use App\Facades\Operator;
@@ -145,8 +144,6 @@ it('marks the chunk unknown when the operator times out', function (): void {
 
     Operator::fake()->throw();
 
-    Log::shouldReceive('warning')->once();
-
     callSendNormalJob($batchId);
 
     $chunk = Message::query()->whereNotNull('chunk_id')->get();
@@ -172,6 +169,7 @@ it('logs warning when the operator times out', function (): void {
 
     Operator::fake()->throw();
 
+    Log::shouldReceive('info')->zeroOrMoreTimes();
     Log::shouldReceive('warning')
         ->withArgs(fn (string $message): bool => $message === 'sms.chunk.unknown')
         ->once();
@@ -259,5 +257,5 @@ function callSendNormalJob(string $batchId): void
 
     $job = new SendNormalMessagesJob($batch);
 
-    $job->handle(resolve(RefundFailedChunkAction::class));
+    app()->call($job->handle(...)); // To have service container DI
 }

@@ -6,13 +6,15 @@ namespace App\Actions;
 
 use App\Dtos\StoreCreditChargeDto;
 use App\Enums\LedgerType;
+use App\Logging\AppLogger;
 use App\Models\User;
 use Illuminate\Support\Facades\DB;
 
 final readonly class ChargeAccountAction
 {
     public function __construct(
-        private CreateLedgerEntryAction $createLedgerEntry
+        private CreateLedgerEntryAction $createLedgerEntry,
+        private AppLogger $logger,
     ) {}
 
     public function handle(User $user, StoreCreditChargeDto $data): int
@@ -22,7 +24,15 @@ final readonly class ChargeAccountAction
 
             $user->account()->increment('balance', $data->amount);
 
-            return $user->account()->value('balance');
+            $balance = $user->account()->value('balance');
+
+            DB::afterCommit(fn () => $this->logger->info('credit.charged', [
+                'user_id' => $user->getKey(),
+                'amount' => $data->amount,
+                'balance_after' => $balance,
+            ]));
+
+            return $balance;
         });
     }
 }

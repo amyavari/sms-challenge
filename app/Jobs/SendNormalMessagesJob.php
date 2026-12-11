@@ -7,6 +7,7 @@ namespace App\Jobs;
 use App\Actions\RefundFailedChunkAction;
 use App\Enums\SentStatus;
 use App\Facades\Operator;
+use App\Logging\AppLogger;
 use App\Models\Batch;
 use App\Models\Message;
 use Illuminate\Contracts\Queue\ShouldQueue;
@@ -14,8 +15,8 @@ use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Foundation\Queue\Queueable;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Queue\Attributes\DeleteWhenMissingModels;
+use Illuminate\Support\Facades\Context;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
 
 #[DeleteWhenMissingModels]
@@ -33,26 +34,43 @@ final class SendNormalMessagesJob implements ShouldQueue
         $this->chunkSize = max(1, config()->integer('messages.max_batch_size')); // Can't be less than 1
     }
 
-    public function handle(RefundFailedChunkAction $refundFailedChunk): void
-    {
+    public function handle(
+        RefundFailedChunkAction $refundFailedChunk,
+        AppLogger $logger,
+    ): void {
+        $logger->start();
+        Context::add('job_id', (string) Str::uuid());
+
+        $logger->info('queue.job.started', [
+            'job' => self::class,
+            'queue' => $this->queue,
+        ]);
+
         $chunkId = $this->newChunkId();
 
         $messages = $this->claimChunk($chunkId);
 
         if ($messages === []) {
+            $logger->info('queue.job.empty');
+
             return;
         }
 
         $operator = Operator::driver();
 
+        $startedAt = now()->getPreciseTimestamp(3);
+
         try {
             $operator->sendNormal($chunkId, $messages);
         } catch (ConnectionException $connectionException) {
-            Log::warning('sms.chunk.unknown', [
+            $logger->warning('sms.chunk.unknown', [
                 'batch_id' => $this->batch->getKey(),
                 'chunk_id' => $chunkId,
+                'provider' => $operator::class,
+                'messages_count' => count($messages),
+                'exception_class' => $connectionException::class,
                 'error' => $connectionException->getMessage(),
-                'operator' => $operator::class,
+                'duration_ms' => $this->elapsedMillisecondsSince($startedAt),
             ]);
 
             $this->updateChunkStatus($chunkId, SentStatus::Unknown);
@@ -61,18 +79,51 @@ final class SendNormalMessagesJob implements ShouldQueue
 
             $this->dispatchNextChunk();
 
+            $logger->info('queue.job.completed', [
+                'messages_count' => count($messages),
+            ]);
+
             return;
         }
 
+        $durationMs = $this->elapsedMillisecondsSince($startedAt);
+
         if ($operator->successful()) {
             $this->updateChunkStatus($chunkId, SentStatus::Successful);
+
+            $logger->info('sms.chunk.sent', [
+                'batch_id' => $this->batch->getKey(),
+                'chunk_id' => $chunkId,
+                'provider' => $operator::class,
+                'messages_count' => count($messages),
+                'duration_ms' => $durationMs,
+            ]);
         } else {
             $failedReason = sprintf('%s - %s', $operator->errorCode(), $operator->error());
+
+            $logger->warning('sms.chunk.failed', [
+                'batch_id' => $this->batch->getKey(),
+                'chunk_id' => $chunkId,
+                'provider' => $operator::class,
+                'messages_count' => count($messages),
+                'error_code' => $operator->errorCode(),
+                'error' => $operator->error(),
+                'duration_ms' => $durationMs,
+            ]);
 
             $refundFailedChunk->handle($this->batch, $chunkId, $failedReason);
         }
 
         $this->dispatchNextChunk();
+
+        $logger->info('queue.job.completed', [
+            'messages_count' => count($messages),
+        ]);
+    }
+
+    private function elapsedMillisecondsSince(float $startedAt): int
+    {
+        return (int) round(now()->getPreciseTimestamp(3) - $startedAt);
     }
 
     private function newChunkId(): string
