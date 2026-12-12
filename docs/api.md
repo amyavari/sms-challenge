@@ -82,21 +82,22 @@ owned by another user (`404`):
 | `402 Payment Required` | Account balance is lower than the batch cost; nothing is stored or charged |
 | `404 Not Found` | Batch does not exist, belongs to another user, or the batch id is not a UUID |
 | `422 Unprocessable Entity` | Request validation failed |
+| `429 Too Many Requests` | Endpoint rate limit exceeded; retry after the `Retry-After` header |
 | `500 Internal Server Error` | Unexpected server failure |
 
 Per endpoint:
 
 | Endpoint | Success | Failures |
 |---|---|---|
-| `GET /v1/ping` | `200` | - |
+| `GET /v1/ping` | `200` | `429` |
 | `POST /v1/users` | `201` | - |
-| `GET /v1/credit` | `200` | `401` |
+| `GET /v1/credit` | `200` | `401`, `429` |
 | `POST /v1/credit/charges` | `201` | `401`, `422` |
-| `POST /v1/normal` | `202` | `401`, `402`, `422` |
-| `POST /v1/express` | `202` | `401`, `402`, `422` |
-| `GET /v1/batches` | `200` | `401` |
-| `GET /v1/batches/{batch}` | `200` | `401`, `404` |
-| `GET /v1/batches/{batch}/messages` | `200` | `401`, `404` |
+| `POST /v1/normal` | `202` | `401`, `402`, `422`, `429` |
+| `POST /v1/express` | `202` | `401`, `402`, `422`, `429` |
+| `GET /v1/batches` | `200` | `401`, `429` |
+| `GET /v1/batches/{batch}` | `200` | `401`, `404`, `429` |
+| `GET /v1/batches/{batch}/messages` | `200` | `401`, `404`, `429` |
 
 ---
 
