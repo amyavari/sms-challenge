@@ -9,6 +9,7 @@ The service:
 - accepts bulk **normal** SMS batches and single-recipient **express** SMS;
 - validates, de-duplicates and charges atomically before queueing messages;
 - refunds failed chunks and records timed-out normal SMS as unknown;
+- recovers messages left `processing` by a dead worker and requeues or refunds them;
 - sends through operator drivers, with weighted provider selection and provider failover for
   express messages;
 - exposes batch and message reports as JSON:API.

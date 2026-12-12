@@ -10,7 +10,7 @@ package "Docker Compose" {
   database "PostgreSQL + TimescaleDB\nusers, accounts, batches, messages, ledger" as PG
   queue "Redis\nqueues + provider metrics" as R
   component "Queue workers\n(express + normal)" as W
-  component "Sweeper\n(planned)" as SW
+  component "Sweeper" as SW
   component "Chunk status report\n(planned)" as RJ
   component "SMS operator\n(one interface, several providers)" as OP
 }

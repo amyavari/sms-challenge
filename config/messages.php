@@ -25,4 +25,15 @@ return [
 
     // Seconds
     'express_unique_for' => env('MESSAGES_EXPRESS_UNIQUE_FOR', 30),
+
+    // Sweeper: recover messages left in `processing` by a dead worker
+    'sweeper_stale_after_seconds' => env('MESSAGES_SWEEPER_STALE_AFTER_SECONDS', 300),
+
+    'sweeper_lookback_seconds' => env('MESSAGES_SWEEPER_LOOKBACK_SECONDS', 7_200),
+
+    'sweeper_scan_limit' => env('MESSAGES_SWEEPER_SCAN_LIMIT', 100),
+
+    // Express chunks this close to expiry are refunded instead of requeued,
+    // so a near-expiry message cannot expire a whole chunk in the send job
+    'sweeper_express_expiry_margin_seconds' => env('MESSAGES_SWEEPER_EXPRESS_EXPIRY_MARGIN_SECONDS', 30),
 ];
