@@ -4,7 +4,7 @@ hide empty description
 
 [*] --> queued : batch accepted and charged
 queued --> processing : worker claims the message
-processing --> queued : sweeper recovers a stuck message (planned)
+processing --> queued : sweeper recovers a stuck message
 processing --> successful : provider accepts
 processing --> failed : provider rejects the message
 processing --> failed : express message expires
