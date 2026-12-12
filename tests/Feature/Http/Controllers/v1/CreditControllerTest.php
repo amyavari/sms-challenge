@@ -21,3 +21,16 @@ it("returns user's credit", function (): void {
             'currency' => 'Rial',
         ]);
 });
+
+it('rate limits credit per user', function (): void {
+    Config::set('rate_limits.credit.user', 1);
+    Config::set('rate_limits.credit.ip', 100);
+
+    $user = createUser(initialBalance: 100);
+
+    get(route('api.v1.credit.show'), authHeader($user))
+        ->assertOk();
+
+    get(route('api.v1.credit.show'), authHeader($user))
+        ->assertStatus(429);
+});

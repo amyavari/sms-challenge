@@ -237,3 +237,17 @@ it('rejects a request without a user header', function (): void {
     getJson(route('api.v1.batches.messages.index', $batch))
         ->assertUnauthorized();
 });
+
+it('rate limits the batch messages report per user', function (): void {
+    Config::set('rate_limits.reports.user', 1);
+    Config::set('rate_limits.reports.ip', 100);
+
+    $user = createUser();
+    $batch = Batch::factory()->for($user)->create();
+
+    getJson(route('api.v1.batches.messages.index', $batch), authHeader($user))
+        ->assertOk();
+
+    getJson(route('api.v1.batches.messages.index', $batch), authHeader($user))
+        ->assertStatus(429);
+});

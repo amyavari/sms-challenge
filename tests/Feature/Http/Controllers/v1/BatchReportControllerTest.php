@@ -333,3 +333,30 @@ it('returns zero counts for a batch with no messages', function (): void {
         ->assertJsonPath('meta.summary.status_counts.failed', 0)
         ->assertJsonPath('meta.summary.status_counts.unknown', 0);
 });
+
+it('rate limits the batches index per user', function (): void {
+    Config::set('rate_limits.reports.user', 1);
+    Config::set('rate_limits.reports.ip', 100);
+
+    $user = createUser();
+
+    getJson(route('api.v1.batches.index'), authHeader($user))
+        ->assertOk();
+
+    getJson(route('api.v1.batches.index'), authHeader($user))
+        ->assertStatus(429);
+});
+
+it('rate limits the batch report per user', function (): void {
+    Config::set('rate_limits.reports.user', 1);
+    Config::set('rate_limits.reports.ip', 100);
+
+    $user = createUser();
+    $batch = Batch::factory()->for($user)->create();
+
+    getJson(route('api.v1.batches.show', $batch), authHeader($user))
+        ->assertOk();
+
+    getJson(route('api.v1.batches.show', $batch), authHeader($user))
+        ->assertStatus(429);
+});
