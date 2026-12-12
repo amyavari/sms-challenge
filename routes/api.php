@@ -14,6 +14,7 @@ use Illuminate\Support\Facades\Route;
 
 Route::prefix('/v1')->name('api.v1.')->group(function (): void {
     Route::get('/ping', fn (): JsonResponse => response()->json(['message' => 'pong']))
+        ->middleware('throttle:ping')
         ->name('ping');
 
     Route::post('/users', [UserController::class, 'store'])
@@ -23,22 +24,28 @@ Route::prefix('/v1')->name('api.v1.')->group(function (): void {
         ->name('credit.charges.store');
 
     Route::get('/credit', [CreditController::class, 'show'])
+        ->middleware('throttle:credit')
         ->name('credit.show');
 
     Route::post('/normal', [NormalMessageController::class, 'store'])
+        ->middleware('throttle:normal')
         ->name('normal.store');
 
     Route::post('/express', [ExpressMessageController::class, 'store'])
+        ->middleware('throttle:express')
         ->name('express.store');
 
     Route::get('/batches', [BatchReportController::class, 'index'])
+        ->middleware('throttle:reports')
         ->name('batches.index');
 
     Route::get('/batches/{batch}', [BatchReportController::class, 'show'])
         ->whereUuid('batch')
+        ->middleware('throttle:reports')
         ->name('batches.show');
 
     Route::get('/batches/{batch}/messages', [BatchMessageReportController::class, 'index'])
         ->whereUuid('batch')
+        ->middleware('throttle:reports')
         ->name('batches.messages.index');
 });

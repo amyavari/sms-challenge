@@ -307,6 +307,19 @@ it('does not dispatch an express SMS job when the balance is insufficient', func
     Queue::assertNothingPushed();
 });
 
+it('rate limits express messages per user', function (): void {
+    Config::set('rate_limits.express.user', 1);
+    Config::set('rate_limits.express.ip', 100);
+
+    $user = createUser(initialBalance: 100);
+
+    post(route('api.v1.express.store'), expressPayload(), authHeader($user))
+        ->assertAccepted();
+
+    post(route('api.v1.express.store'), expressPayload(), authHeader($user))
+        ->assertStatus(429);
+});
+
 it('validates expires_at', function (mixed $expiresAt): void {
     Date::setTestNow('2026-12-04 12:00:00');
 

@@ -14,11 +14,14 @@ use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Foundation\Queue\Queueable;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Queue\Attributes\DeleteWhenMissingModels;
+use Illuminate\Queue\Attributes\Tries;
+use Illuminate\Queue\Middleware\WithoutOverlapping;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
 
 #[DeleteWhenMissingModels]
+#[Tries(30)]
 final class SendNormalMessagesJob implements ShouldQueue
 {
     use Queueable;
@@ -31,6 +34,18 @@ final class SendNormalMessagesJob implements ShouldQueue
         public readonly Batch $batch,
     ) {
         $this->chunkSize = max(1, config()->integer('messages.max_batch_size')); // Can't be less than 1
+    }
+
+    /**
+     * @return list<WithoutOverlapping>
+     */
+    public function middleware(): array
+    {
+        return [
+            new WithoutOverlapping($this->batch->user_id)
+                ->releaseAfter(5)
+                ->expireAfter(120),
+        ];
     }
 
     public function handle(RefundFailedChunkAction $refundFailedChunk): void

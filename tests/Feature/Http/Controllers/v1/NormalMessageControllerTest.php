@@ -409,6 +409,19 @@ it('does not dispatch a normal SMS job when the balance is insufficient', functi
     Queue::assertNothingPushed();
 });
 
+it('rate limits normal messages per user', function (): void {
+    Config::set('rate_limits.normal.user', 1);
+    Config::set('rate_limits.normal.ip', 100);
+
+    $user = createUser(initialBalance: 100);
+
+    post(route('api.v1.normal.store'), normalPayload(), authHeader($user))
+        ->assertAccepted();
+
+    post(route('api.v1.normal.store'), normalPayload(), authHeader($user))
+        ->assertStatus(429);
+});
+
 // --------------
 // Helpers
 // --------------
